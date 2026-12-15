@@ -65,7 +65,13 @@ Route::get('/cookie-policy', [LegalController::class, 'cookiePolicy'])->name('co
 
 // Auth routes (from Breeze)
 require __DIR__ . '/auth.php';
-require __DIR__ . '/teams.php';
+
+// Team management routes (team CRUD, membership, invitations) previously
+// lived in routes/teams.php and depended on controllers shipped by the
+// removed mnobre/laravel-teams package. Teams are now a plain grouping
+// (see App\Models\Team, App\Models\TeamInvitation, App\Models\Concerns\HasTeams)
+// with no HTTP layer yet. Rebuild routes/teams.php against in-house
+// controllers if/when team management UI is needed.
 
 
 // ======================
