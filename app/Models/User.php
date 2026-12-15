@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\ChildActivity;
+use App\Models\Concerns\HasTeams;
 use App\Models\ImpactContribution;
 use App\Models\ParentAssignment;
 use App\Models\TutorProfile;
@@ -14,7 +15,6 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
-use MNobre\LaravelTeams\Concerns\HasTeams;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
