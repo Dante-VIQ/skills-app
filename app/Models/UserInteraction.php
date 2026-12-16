@@ -1,10 +1,9 @@
 <?php
+
 // app/Models/UserInteraction.php
 
 namespace App\Models;
 
-use App\Models\LearningResource;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,7 +41,7 @@ class UserInteraction extends Model
         'ai_insights',
         'engagement_score',
         'interest_score',
-        'interaction_date'
+        'interaction_date',
     ];
 
     protected $casts = [
@@ -55,7 +54,7 @@ class UserInteraction extends Model
         'rating' => 'integer',
         'position_seconds' => 'integer',
         'engagement_score' => 'float',
-        'interest_score' => 'float'
+        'interest_score' => 'float',
     ];
 
     /**
@@ -67,7 +66,7 @@ class UserInteraction extends Model
 
         static::creating(function ($interaction) {
             // Set interaction date if not set
-            if (!$interaction->interaction_date) {
+            if (! $interaction->interaction_date) {
                 $interaction->interaction_date = now();
             }
 
@@ -79,7 +78,7 @@ class UserInteraction extends Model
                 Log::info('Significant interaction recorded', [
                     'user_id' => $interaction->user_id,
                     'resource_id' => $interaction->learning_resource_id,
-                    'type' => $interaction->interaction_type
+                    'type' => $interaction->interaction_type,
                 ]);
             }
         });
@@ -125,8 +124,8 @@ class UserInteraction extends Model
     {
         return $query->where(function ($q) {
             $q->where('rating', '>=', 4)
-              ->orWhere('interaction_type', 'like')
-              ->orWhere('watch_percentage', '>=', 80);
+                ->orWhere('interaction_type', 'like')
+                ->orWhere('watch_percentage', '>=', 80);
         });
     }
 
@@ -176,7 +175,7 @@ class UserInteraction extends Model
             'comment' => 0.6,
             'rate' => 0.5,
             'complete_quiz' => 0.8,
-            'earn_badge' => 1.0
+            'earn_badge' => 1.0,
         ];
 
         $baseScore = $typeScores[$this->interaction_type] ?? 0.1;
@@ -221,7 +220,7 @@ class UserInteraction extends Model
             'save' => 0.3,
             'share' => 0.4,
             'complete_quiz' => 0.3,
-            'watch_complete' => 0.2
+            'watch_complete' => 0.2,
         ];
 
         $score += $typeWeights[$this->interaction_type] ?? 0.1;
@@ -241,7 +240,7 @@ class UserInteraction extends Model
      */
     protected function updateResourceStats(): void
     {
-        if (!$this->resource) {
+        if (! $this->resource) {
             return;
         }
 
@@ -277,7 +276,7 @@ class UserInteraction extends Model
      */
     protected function updateUserProfile(): void
     {
-        if (!$this->user) {
+        if (! $this->user) {
             return;
         }
 
@@ -291,7 +290,7 @@ class UserInteraction extends Model
             $interests = $user->interests ?? [];
             $category = $this->resource->category->name ?? null;
 
-            if ($category && !in_array($category, $interests)) {
+            if ($category && ! in_array($category, $interests)) {
                 $interests[] = $category;
                 $user->interests = array_slice($interests, -10); // Keep last 10
             }
@@ -310,7 +309,7 @@ class UserInteraction extends Model
      */
     protected function updateUserSkillLevel($user): void
     {
-        if (!$this->resource) {
+        if (! $this->resource) {
             return;
         }
 
@@ -319,7 +318,7 @@ class UserInteraction extends Model
 
         $skillLevels = $user->skill_levels ?? [];
 
-        if (!isset($skillLevels[$category])) {
+        if (! isset($skillLevels[$category])) {
             $skillLevels[$category] = 'beginner';
         }
 
@@ -365,7 +364,7 @@ class UserInteraction extends Model
             })->map->avg('engagement_score'),
             'peak_hours' => $interactions->groupBy(function ($item) {
                 return $item->created_at->format('H');
-            })->map->count()->toArray()
+            })->map->count()->toArray(),
         ];
     }
 
@@ -376,9 +375,9 @@ class UserInteraction extends Model
     {
         return self::recent($days)
             ->select('learning_resource_id',
-                     DB::raw('COUNT(*) as interaction_count'),
-                     DB::raw('AVG(engagement_score) as avg_engagement'),
-                     DB::raw('AVG(rating) as avg_rating'))
+                DB::raw('COUNT(*) as interaction_count'),
+                DB::raw('AVG(engagement_score) as avg_engagement'),
+                DB::raw('AVG(rating) as avg_rating'))
             ->groupBy('learning_resource_id')
             ->orderByDesc('interaction_count')
             ->with('resource')
@@ -393,14 +392,14 @@ class UserInteraction extends Model
     {
         $user = User::find($userId);
 
-        if (!$user) {
+        if (! $user) {
             return collect();
         }
 
         // Get user's highly engaged content
         $engagedContent = self::forUser($userId)
             ->where('engagement_score', '>=', 0.7)
-            ->with('resource.category', 'resource.tags')
+            ->with('resource.category')
             ->get();
 
         if ($engagedContent->isEmpty()) {
@@ -408,7 +407,7 @@ class UserInteraction extends Model
         }
 
         // Extract user preferences
-        $preferredCategories = $engagedContent->pluck('resource.category_id')->unique();
+        $preferredCategories = $engagedContent->pluck('resource.content_category_id')->unique();
         $preferredTags = $engagedContent->flatMap(function ($interaction) {
             return $interaction->resource->tags ?? [];
         })->unique();
@@ -416,8 +415,8 @@ class UserInteraction extends Model
         // Find similar content
         return LearningResource::whereNotIn('id', $engagedContent->pluck('learning_resource_id'))
             ->where(function ($query) use ($preferredCategories, $preferredTags) {
-                $query->whereIn('category_id', $preferredCategories)
-                      ->orWhereJsonContains('tags', $preferredTags->toArray());
+                $query->whereIn('content_category_id', $preferredCategories)
+                    ->orWhereJsonContains('tags', $preferredTags->toArray());
             })
             ->with('category')
             ->limit($limit)
@@ -454,7 +453,7 @@ class UserInteraction extends Model
             'hour_of_day' => $this->created_at->hour,
             'day_of_week' => $this->created_at->dayOfWeek,
             'device_type' => $this->device_type,
-            'platform' => $this->platform
+            'platform' => $this->platform,
         ];
     }
 }

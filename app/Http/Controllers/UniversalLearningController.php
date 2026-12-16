@@ -1,4 +1,5 @@
 <?php
+
 // app/Http/Controllers/UniversalLearningController.php
 
 namespace App\Http\Controllers;
@@ -13,7 +14,6 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 class UniversalLearningController extends Controller
 {
@@ -27,48 +27,48 @@ class UniversalLearningController extends Controller
     /**
      * THE UNIVERSAL LEARNING PAGE - Same for everyone!
      */
-
     public function index(PersonalizationBrain $brain)
-{
-    $user = Auth::user();
+    {
+        $user = Auth::user();
 
-    if (!$this->userHasInterests($user)) {
-        return redirect()->route('onboarding.interests')
-            ->with('message', 'Tell us what you like to learn!');
-    }
+        if (! $this->userHasInterests($user)) {
+            return redirect()->route('onboarding.interests')
+                ->with('message', 'Tell us what you like to learn!');
+        }
 
-    // ============================================================
-    // NEW: Brain-driven path (feature-flagged, off by default)
-    // ============================================================
-    if ($brain->shouldUseBrain($user)) {
-        $output = $brain->thinkCached($user);
+        // ============================================================
+        // NEW: Brain-driven path (feature-flagged, off by default)
+        // ============================================================
+        if ($brain->shouldUseBrain($user)) {
+            $output = $brain->thinkCached($user);
+
+            return view('learning.universal', [
+                'content' => $output->content(),   // same shape as before
+                'user' => $user,
+                'context' => $this->getUserContext($user),
+                'userType' => $this->getUserTypeLabel($user),
+                'ageGroup' => $this->getAgeGroup($user),
+                'brainEnabled' => true,
+                'brainData' => $output->toArray(),
+            ]);
+        }
+
+        // ============================================================
+        // OLD path (unchanged)
+        // ============================================================
+        $content = $this->getPersonalizedContent($user);
+        $context = $this->getUserContext($user);
 
         return view('learning.universal', [
-            'content'      => $output->content(),   // same shape as before
-            'user'         => $user,
-            'context'      => $this->getUserContext($user),
-            'userType'     => $this->getUserTypeLabel($user),
-            'ageGroup'     => $this->getAgeGroup($user),
-            'brainEnabled' => true,
-            'brainData'    => $output->toArray(),
+            'content' => $content,
+            'user' => $user,
+            'context' => $context,
+            'userType' => $this->getUserTypeLabel($user),
+            'ageGroup' => $this->getAgeGroup($user),
+            'brainEnabled' => false,
         ]);
     }
 
-    // ============================================================
-    // OLD path (unchanged)
-    // ============================================================
-    $content = $this->getPersonalizedContent($user);
-    $context = $this->getUserContext($user);
-
-    return view('learning.universal', [
-        'content'      => $content,
-        'user'         => $user,
-        'context'      => $context,
-        'userType'     => $this->getUserTypeLabel($user),
-        'ageGroup'     => $this->getAgeGroup($user),
-        'brainEnabled' => false,
-    ]);
-}
     /**
      * Load more recommendations (AJAX endpoint)
      */
@@ -91,7 +91,7 @@ class UniversalLearningController extends Controller
         return response()->json([
             'success' => true,
             'html' => view('partials.content-cards', ['items' => $moreContent])->render(),
-            'has_more' => $moreContent->count() == $limit
+            'has_more' => $moreContent->count() == $limit,
         ]);
     }
 
@@ -111,7 +111,7 @@ class UniversalLearningController extends Controller
 
         return response()->json([
             'success' => true,
-            'html' => view('partials.content-sections', ['content' => $freshContent])->render()
+            'html' => view('partials.content-sections', ['content' => $freshContent])->render(),
         ]);
     }
 
@@ -196,7 +196,7 @@ class UniversalLearningController extends Controller
         foreach ($dates as $date) {
             if ($date == $currentDate) {
                 $streak++;
-                $currentDate = date('Y-m-d', strtotime($currentDate . ' -1 day'));
+                $currentDate = date('Y-m-d', strtotime($currentDate.' -1 day'));
             } else {
                 break;
             }
@@ -215,10 +215,10 @@ class UniversalLearningController extends Controller
             ->latest()
             ->limit(5)
             ->get()
-            ->map(fn($i) => [
+            ->map(fn ($i) => [
                 'title' => $i->resource->title ?? 'Unknown',
                 'type' => $i->interaction_type,
-                'time' => $i->created_at->diffForHumans()
+                'time' => $i->created_at->diffForHumans(),
             ]);
     }
 
@@ -234,7 +234,7 @@ class UniversalLearningController extends Controller
                 return [
                     'next' => $milestone,
                     'remaining' => $milestone - $completed,
-                    'progress' => ($completed / $milestone) * 100
+                    'progress' => ($completed / $milestone) * 100,
                 ];
             }
         }
@@ -255,7 +255,7 @@ class UniversalLearningController extends Controller
             ->orderBy('popularity_score', 'desc')
             ->limit(6)
             ->get()
-            ->map(fn($r) => [
+            ->map(fn ($r) => [
                 'type' => 'curated',
                 'id' => $r->id,
                 'title' => $r->title,
@@ -264,7 +264,7 @@ class UniversalLearningController extends Controller
                 'thumbnail' => $r->thumbnail_url,
                 'source' => $r->source->name,
                 'source_icon' => $this->getSourceIcon($r->source->slug),
-                'reason' => 'Popular in your age group'
+                'reason' => 'Popular in your age group',
             ]);
     }
 
@@ -277,7 +277,7 @@ class UniversalLearningController extends Controller
             ->orderBy('view_count', 'desc')
             ->limit(5)
             ->get()
-            ->map(fn($r) => [
+            ->map(fn ($r) => [
                 'type' => 'internal',
                 'id' => $r->id,
                 'title' => $r->title,
@@ -285,7 +285,7 @@ class UniversalLearningController extends Controller
                 'url' => route('learning.show', $r->id),
                 'thumbnail' => $r->thumbnail_url,
                 'views' => $r->view_count,
-                'reason' => 'Trending now'
+                'reason' => 'Trending now',
             ]);
     }
 
@@ -317,11 +317,11 @@ class UniversalLearningController extends Controller
      */
     protected function getUserAge($user): int
     {
-        if ($user->role === 'child' && $user->age) {
+        if ($user->isChild() && $user->age) {
             return $user->age;
         }
 
-        return $user->role === 'child' ? 10 : 25;
+        return $user->isChild() ? 10 : 25;
     }
 
     protected function getAgeGroup($user): string
@@ -348,7 +348,7 @@ class UniversalLearningController extends Controller
 
     protected function getUserTypeLabel($user): string
     {
-        return match ($user->role) {
+        return match ($user->role_name) {
             'child' => 'Student',
             'parent' => 'Parent',
             'tutor' => 'Educator',

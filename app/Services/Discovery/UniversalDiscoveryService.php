@@ -208,7 +208,7 @@ class UniversalDiscoveryService
 
     protected function isChild($user): bool
     {
-        return $user && $user->role === 'child';
+        return $user && $user->isChild();
     }
 
     protected function getSourceIcon($slug): string

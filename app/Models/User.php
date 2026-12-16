@@ -2,13 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\ChildActivity;
 use App\Models\Concerns\HasTeams;
-use App\Models\ImpactContribution;
-use App\Models\ParentAssignment;
-use App\Models\TutorProfile;
-use App\Models\UserInteraction;
-use App\Models\WatchTimeRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,7 +13,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles, HasTeams;
+    use HasApiTokens, HasFactory, HasRoles, HasTeams, Notifiable;
 
     protected $fillable = ['first_name', 'last_name', 'username', 'email', 'password', 'parent_id', 'parent_code', 'date_of_birth', 'avatar', 'interests', 'skills', 'onboarding_completed', 'is_active', 'last_login_at', 'learning_goals'];
 
@@ -30,6 +24,7 @@ class User extends Authenticatable
         'onboarding_completed' => 'boolean',
         'is_active' => 'boolean',
         'last_login_at' => 'datetime',
+        'last_active_at' => 'datetime',
         'email_verified_at' => 'datetime',
         'interests' => 'array',
         'skills' => 'array',
@@ -37,7 +32,7 @@ class User extends Authenticatable
         'skill_levels' => 'array',
         'badges' => 'array',
         'settings' => 'array',
-        'profile' => 'array'
+        'profile' => 'array',
     ];
 
     protected $appends = ['full_name', 'initials', 'role_name'];
@@ -74,6 +69,19 @@ class User extends Authenticatable
         return $this->hasMany(WatchTimeRecord::class, 'child_id');
     }
 
+    /**
+     * The user's tracked interest records (category/subcategory, explicit or
+     * ML-detected). Note: `$user->interests` (no parens) instead resolves to
+     * the `getInterestsAttribute` accessor above and reads the simple JSON
+     * column — Eloquent always prefers an accessor over a same-named relation
+     * for magic property access. Call this as a method, `$user->interests()`,
+     * to reach this relation instead.
+     */
+    public function interests()
+    {
+        return $this->hasMany(UserInterest::class);
+    }
+
     public function impactContributions()
     {
         return $this->hasMany(ImpactContribution::class, 'user_id');
@@ -88,7 +96,7 @@ class User extends Authenticatable
 
     public function getInitialsAttribute(): string
     {
-        return strtoupper(substr($this->first_name, 0, 1) . substr($this->last_name, 0, 1));
+        return strtoupper(substr($this->first_name, 0, 1).substr($this->last_name, 0, 1));
     }
 
     public function getRoleNameAttribute(): ?string
@@ -125,7 +133,7 @@ class User extends Authenticatable
 
     public function requiresOnboarding(): bool
     {
-        return $this->isChild() && !$this->onboarding_completed;
+        return $this->isChild() && ! $this->onboarding_completed;
     }
 
     // ====================== SCOPES ======================
@@ -160,7 +168,6 @@ class User extends Authenticatable
         return $query->role('child')->where('onboarding_completed', false);
     }
 
-
     // Add helper method
     public function hasCompletedOnboarding(): bool
     {
@@ -169,12 +176,13 @@ class User extends Authenticatable
 
     public function getAvatarUrlAttribute(): string
     {
-        if (!$this->avatar) {
-            return 'https://ui-avatars.com/api/?name=' . urlencode($this->full_name) . '&background=667eea&color=fff&size=200';
+        if (! $this->avatar) {
+            return 'https://ui-avatars.com/api/?name='.urlencode($this->full_name).'&background=667eea&color=fff&size=200';
         }
 
         if (str_starts_with($this->avatar, 'emoji:')) {
             $emoji = substr($this->avatar, 6);
+
             return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%23667eea'/%3E%3Ctext x='50' y='70' font-size='50' text-anchor='middle' fill='white'%3E{$emoji}%3C/text%3E%3C/svg%3E";
         }
 
@@ -256,7 +264,7 @@ class User extends Authenticatable
             'favorite_category' => $this->getFavoriteCategory(),
             'skill_levels' => $this->skill_levels ?? [],
             'points' => $this->points ?? 0,
-            'badges' => $this->badges ?? []
+            'badges' => $this->badges ?? [],
         ];
     }
 
@@ -266,9 +274,12 @@ class User extends Authenticatable
     protected function calculateCompletionRate()
     {
         $total = $this->interactions()->count();
-        if ($total === 0) return 0;
+        if ($total === 0) {
+            return 0;
+        }
 
         $completed = $this->interactions()->where('completed', true)->count();
+
         return round(($completed / $total) * 100, 2);
     }
 
@@ -293,6 +304,6 @@ class User extends Authenticatable
 
     public function getNameAttribute(): string
     {
-        return trim(($this->first_name ?? '') . ' ' . ($this->last_name ?? ''));
+        return trim(($this->first_name ?? '').' '.($this->last_name ?? ''));
     }
 }

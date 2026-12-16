@@ -2,22 +2,23 @@
 
 namespace App\Http\Controllers\Child;
 
-
+use App\Models\ContentCategory;
+use App\Models\CuratedResource;
+use App\Models\LearningResource;
+use App\Models\UserInteraction;
 use App\Models\UserInterest;
 use App\Services\Discovery\AutomatedContentDiscovery;
 use App\Services\ML\ResourceReferralService;
-use App\Services\RecommendationService;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 class LearningController extends Controller
 {
-     protected $discoveryService;
+    protected $discoveryService;
+
     protected $referralService;
-    
+
     public function __construct(
         AutomatedContentDiscovery $discoveryService,
         ResourceReferralService $referralService
@@ -32,19 +33,19 @@ class LearningController extends Controller
     public function index()
     {
         $user = Auth::user();
-        
+
         // Step 1: Check if user has interests, if not redirect to onboarding
-        if (!$this->userHasInterests($user)) {
+        if (! $this->userHasInterests($user)) {
             return redirect()->route('onboarding.interests')
                 ->with('message', 'Tell us what you like to learn!');
         }
-        
+
         // Step 2: Get personalized content based on user type and age
         $content = $this->getPersonalizedContent($user);
-        
+
         // Step 3: Get user's learning context
         $context = $this->getUserContext($user);
-        
+
         // Step 4: Return the SAME view for everyone
         return view('Learn.index', [
             'content' => $content,
@@ -61,13 +62,13 @@ class LearningController extends Controller
     protected function getPersonalizedContent($user)
     {
         $cacheKey = "user:{$user->id}:learning:content";
-        
+
         return Cache::remember($cacheKey, now()->addHours(6), function () use ($user) {
             // Get user's active interests
             $interests = UserInterest::where('user_id', $user->id)
                 ->active()
                 ->get();
-            
+
             $content = [
                 'recommended' => $this->getRecommendedContent($user, $interests),
                 'popular_in_age' => $this->getPopularForAgeGroup($user),
@@ -75,17 +76,14 @@ class LearningController extends Controller
                 'trending' => $this->getTrendingContent($user),
                 'skill_gaps' => $this->getSkillGapContent($user),
             ];
-            
+
             // Add user-type specific content
-            switch ($user->role) {
-                case 'parent':
-                    $content['for_parents'] = $this->getParentingContent($user);
-                    break;
-                case 'tutor':
-                    $content['teaching_materials'] = $this->getTeachingMaterials($user);
-                    break;
+            if ($user->isParent()) {
+                $content['for_parents'] = $this->getParentingContent($user);
+            } elseif ($user->isTutor()) {
+                $content['teaching_materials'] = $this->getTeachingMaterials($user);
             }
-            
+
             return $content;
         });
     }
@@ -102,16 +100,16 @@ class LearningController extends Controller
             'next_milestone' => $this->getNextMilestone($user),
             'recent_activity' => $this->getRecentActivity($user),
         ];
-        
+
         // Add user-type specific context
-        if ($user->role === 'parent') {
+        if ($user->isParent()) {
             $context['children_progress'] = $this->getChildrenProgress($user);
         }
-        
-        if ($user->role === 'tutor') {
+
+        if ($user->isTutor()) {
             $context['students_count'] = $this->getStudentCount($user);
         }
-        
+
         return $context;
     }
 
@@ -130,7 +128,7 @@ class LearningController extends Controller
     {
         $age = $this->getUserAge($user);
         $difficulty = $this->ageToDifficulty($age);
-        
+
         // Search across all sources
         return $this->discoveryService->searchMultiSource(
             interests: $interests->pluck('category')->toArray(),
@@ -147,8 +145,8 @@ class LearningController extends Controller
     {
         $age = $this->getUserAge($user);
         $difficulty = $this->ageToDifficulty($age);
-        
-        return \App\Models\CuratedResource::where('difficulty_level', $difficulty)
+
+        return CuratedResource::where('difficulty_level', $difficulty)
             ->where('is_safe', true)
             ->orderBy('popularity_score', 'desc')
             ->limit(6)
@@ -161,7 +159,7 @@ class LearningController extends Controller
                     'url' => route('resources.redirect', $resource->id),
                     'source' => $resource->source->name,
                     'thumbnail' => $resource->thumbnail_url,
-                    'reason' => 'Popular in your age group'
+                    'reason' => 'Popular in your age group',
                 ];
             });
     }
@@ -172,7 +170,7 @@ class LearningController extends Controller
     protected function getInterestBasedContent($user, $interests)
     {
         $results = [];
-        
+
         foreach ($interests->take(3) as $interest) {
             $content = $this->discoveryService->searchByTopic(
                 topic: $interest->category,
@@ -180,98 +178,99 @@ class LearningController extends Controller
                 limit: 3,
                 user: $user
             );
-            
+
             $results[$interest->category] = $content;
         }
-        
+
         return $results;
     }
 
     /**
      * Get trending content
      */
-protected function getTrendingContent($user)
-{
-    return \App\Models\LearningResource::where('is_published', true)
-        ->orderBy('points', 'desc')   // ✅ use existing column
-        ->limit(5)
-        ->get()
-        ->map(function ($resource) {
-            return [
-                'type'        => 'internal',
-                'id'          => $resource->id,
-                'title'       => $resource->title,
-                'description' => $resource->summary ?? $resource->description,
-                'url'         => route('learning.show', $resource->id),
-                'points'      => $resource->points,   // ✅ use points
-                'reason'      => 'Trending now',
-            ];
-        });
-}
+    protected function getTrendingContent($user)
+    {
+        return LearningResource::where('is_published', true)
+            ->orderBy('points', 'desc')   // ✅ use existing column
+            ->limit(5)
+            ->get()
+            ->map(function ($resource) {
+                return [
+                    'type' => 'internal',
+                    'id' => $resource->id,
+                    'title' => $resource->title,
+                    'description' => $resource->summary ?? $resource->description,
+                    'url' => route('learning.show', $resource->id),
+                    'points' => $resource->points,   // ✅ use points
+                    'reason' => 'Trending now',
+                ];
+            });
+    }
 
     /**
      * Get content to fill skill gaps
      */
-protected function getSkillGapContent($user)
-{
-    // Get completed learning_resource_ids for this user
-    $completedResourceIds = \App\Models\UserInteraction::where('user_id', $user->id)
-        ->where('completed', true)
-        ->pluck('learning_resource_id')
-        ->unique()
-        ->toArray();
+    protected function getSkillGapContent($user)
+    {
+        // Get completed learning_resource_ids for this user
+        $completedResourceIds = UserInteraction::where('user_id', $user->id)
+            ->where('completed', true)
+            ->pluck('learning_resource_id')
+            ->unique()
+            ->toArray();
 
-    // Get topics from the LearningResource models
-    $completedTopics = \App\Models\LearningResource::whereIn('id', $completedResourceIds)
-        ->get()
-        ->flatMap(function ($resource) {
-            // Combine tags (JSON) and content_category_id
-            $tags = is_array($resource->tags)
-                ? $resource->tags
-                : json_decode($resource->tags ?? '[]', true);
+        // Get topics from the LearningResource models
+        $completedTopics = LearningResource::whereIn('id', $completedResourceIds)
+            ->get()
+            ->flatMap(function ($resource) {
+                // Combine tags (JSON) and content_category_id
+                $tags = is_array($resource->tags)
+                    ? $resource->tags
+                    : json_decode($resource->tags ?? '[]', true);
 
-            $topics = $tags ?: [];
-            if ($resource->content_category_id) {
-                $topics[] = $resource->content_category_id;
-            }
-            return $topics;
-        })
-        ->filter()
-        ->map(fn($t) => strtolower((string) $t))
-        ->unique()
-        ->toArray();
+                $topics = $tags ?: [];
+                if ($resource->content_category_id) {
+                    $topics[] = $resource->content_category_id;
+                }
 
-    // Define all available topics from content_categories
-    $allTopics = \App\Models\ContentCategory::pluck('slug')
-        ->map(fn($s) => strtolower($s))
-        ->toArray();
+                return $topics;
+            })
+            ->filter()
+            ->map(fn ($t) => strtolower((string) $t))
+            ->unique()
+            ->toArray();
 
-    $gaps = array_diff($allTopics, $completedTopics);
+        // Define all available topics from content_categories
+        $allTopics = ContentCategory::pluck('slug')
+            ->map(fn ($s) => strtolower($s))
+            ->toArray();
 
-    if (empty($gaps)) {
-        return collect();
+        $gaps = array_diff($allTopics, $completedTopics);
+
+        if (empty($gaps)) {
+            return collect();
+        }
+
+        $age = $this->getUserAge($user);
+        $difficulty = $this->ageToDifficulty($age);
+
+        return $this->discoveryService->searchMultiSource(
+            interests: array_slice(array_values($gaps), 0, 3),
+            difficulty: $difficulty,
+            limit: 6,
+            user: $user
+        );
     }
-
-    $age = $this->getUserAge($user);
-    $difficulty = $this->ageToDifficulty($age);
-
-    return $this->discoveryService->searchMultiSource(
-        interests: array_slice(array_values($gaps), 0, 3),
-        difficulty: $difficulty,
-        limit: 6,
-        user: $user
-    );
-}
 
     /**
      * Helper methods
      */
     protected function getUserAge($user)
     {
-        if ($user->role === 'child') {
+        if ($user->isChild()) {
             return $user->age ?? 10;
         }
-        
+
         // For parents/tutors, return adult age
         return 25;
     }
@@ -279,18 +278,32 @@ protected function getSkillGapContent($user)
     protected function getAgeGroup($user)
     {
         $age = $this->getUserAge($user);
-        
-        if ($age < 8) return 'Early Learner (5-7)';
-        if ($age < 12) return 'Elementary (8-11)';
-        if ($age < 15) return 'Middle School (12-14)';
-        if ($age < 18) return 'High School (15-17)';
+
+        if ($age < 8) {
+            return 'Early Learner (5-7)';
+        }
+        if ($age < 12) {
+            return 'Elementary (8-11)';
+        }
+        if ($age < 15) {
+            return 'Middle School (12-14)';
+        }
+        if ($age < 18) {
+            return 'High School (15-17)';
+        }
+
         return 'Adult Learner (18+)';
     }
 
     protected function ageToDifficulty($age)
     {
-        if ($age < 8) return 'beginner';
-        if ($age < 12) return 'intermediate';
+        if ($age < 8) {
+            return 'beginner';
+        }
+        if ($age < 12) {
+            return 'intermediate';
+        }
+
         return 'advanced';
     }
 
@@ -301,8 +314,8 @@ protected function getSkillGapContent($user)
             'parent' => 'Parent',
             'tutor' => 'Educator',
         ];
-        
-        return $labels[$user->role] ?? 'Learner';
+
+        return $labels[$user->role_name] ?? 'Learner';
     }
 
     protected function getTotalLearningTime($user)
@@ -326,19 +339,19 @@ protected function getSkillGapContent($user)
             ->distinct()
             ->orderBy('date', 'desc')
             ->pluck('date');
-        
+
         $streak = 0;
         $current = now()->toDateString();
-        
+
         foreach ($dates as $date) {
             if ($date == $current) {
                 $streak++;
-                $current = date('Y-m-d', strtotime($current . ' -1 day'));
+                $current = date('Y-m-d', strtotime($current.' -1 day'));
             } else {
                 break;
             }
         }
-        
+
         return $streak;
     }
 
@@ -346,17 +359,17 @@ protected function getSkillGapContent($user)
     {
         $completed = $this->getCompletedCount($user);
         $milestones = [10, 25, 50, 100, 250, 500];
-        
+
         foreach ($milestones as $milestone) {
             if ($completed < $milestone) {
                 return [
                     'next' => $milestone,
                     'remaining' => $milestone - $completed,
-                    'progress' => ($completed / $milestone) * 100
+                    'progress' => ($completed / $milestone) * 100,
                 ];
             }
         }
-        
+
         return null;
     }
 
@@ -371,7 +384,7 @@ protected function getSkillGapContent($user)
                 return [
                     'title' => $interaction->resource->title,
                     'type' => $interaction->interaction_type,
-                    'time' => $interaction->created_at->diffForHumans()
+                    'time' => $interaction->created_at->diffForHumans(),
                 ];
             });
     }

@@ -1,19 +1,21 @@
 <?php
+
 // app/Services/RecommendationService.php
 
 namespace App\Services;
 
-use App\Models\User;
 use App\Models\LearningResource;
+use App\Models\User;
 use App\Models\UserInteraction;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
-use Symfony\Component\Process\Process;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Exception\ProcessFailedException;
+use Symfony\Component\Process\Process;
 
 class RecommendationService
 {
     protected $pythonScriptPath;
+
     protected $modelPath;
 
     public function __construct()
@@ -41,6 +43,7 @@ class RecommendationService
     public function getMoreRecommendations($user, $offset = 0, $limit = 10)
     {
         $all = $this->fetchRecommendations($user, 50);
+
         return array_slice($all, $offset, $limit);
     }
 
@@ -52,7 +55,7 @@ class RecommendationService
         // Use content-based similarity via Python
         $resource = LearningResource::find($resourceId);
 
-        if (!$resource) {
+        if (! $resource) {
             return collect();
         }
 
@@ -84,7 +87,7 @@ class RecommendationService
             'python3',
             base_path('app/Services/Python/skilldna_recommender.py'),
             '--train',
-            '--output', $this->modelPath
+            '--output', $this->modelPath,
         ]);
 
         $process->setTimeout(300); // 5 minutes
@@ -93,14 +96,14 @@ class RecommendationService
             $process->mustRun();
 
             Log::info('Recommendation model trained successfully', [
-                'output' => $process->getOutput()
+                'output' => $process->getOutput(),
             ]);
 
             return true;
         } catch (ProcessFailedException $e) {
             Log::error('Model training failed', [
                 'error' => $e->getMessage(),
-                'output' => $process->getErrorOutput()
+                'output' => $process->getErrorOutput(),
             ]);
 
             return false;
@@ -119,11 +122,11 @@ class RecommendationService
             // Prepare input data
             $inputData = [
                 'user_id' => $user->id,
-                'user_type' => $user->role,
+                'user_type' => $user->role_name,
                 'user_interests' => $user->interests ?? [],
                 'interactions' => $interactions,
                 'n_recommendations' => $limit,
-                'model_path' => $this->modelPath
+                'model_path' => $this->modelPath,
             ];
 
             // Write to temp file
@@ -134,7 +137,7 @@ class RecommendationService
             $process = new Process([
                 'python3',
                 $this->pythonScriptPath,
-                $inputFile
+                $inputFile,
             ]);
 
             $process->setTimeout(30);
@@ -145,13 +148,13 @@ class RecommendationService
                 unlink($inputFile);
             }
 
-            if (!$process->isSuccessful()) {
+            if (! $process->isSuccessful()) {
                 throw new ProcessFailedException($process);
             }
 
             $output = json_decode($process->getOutput(), true);
 
-            if (!isset($output['success']) || !$output['success']) {
+            if (! isset($output['success']) || ! $output['success']) {
                 throw new \Exception($output['error'] ?? 'Unknown error');
             }
 
@@ -180,7 +183,7 @@ class RecommendationService
                         'estimated_minutes' => $resource->estimated_minutes,
                         'score' => $rec['score'] ?? 0.5,
                         'reason' => $this->getReasonText($rec['reason'] ?? 'personalized'),
-                        'recommendation_type' => $rec['type'] ?? 'hybrid'
+                        'recommendation_type' => $rec['type'] ?? 'hybrid',
                     ];
                 }
             }
@@ -190,7 +193,7 @@ class RecommendationService
         } catch (\Exception $e) {
             Log::error('Recommendation fetch failed', [
                 'user_id' => $user->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             // Fallback: return popular content
@@ -208,7 +211,7 @@ class RecommendationService
                 'resource_id' => $resourceId,
                 'n_recommendations' => $limit,
                 'type' => 'similar',
-                'model_path' => $this->modelPath
+                'model_path' => $this->modelPath,
             ];
 
             $inputFile = storage_path("app/temp/similar_input_{$resourceId}.json");
@@ -217,13 +220,13 @@ class RecommendationService
             $process = new Process([
                 'python3',
                 $this->pythonScriptPath,
-                $inputFile
+                $inputFile,
             ]);
 
             $process->run();
             unlink($inputFile);
 
-            if (!$process->isSuccessful()) {
+            if (! $process->isSuccessful()) {
                 return [];
             }
 
@@ -236,7 +239,7 @@ class RecommendationService
         } catch (\Exception $e) {
             Log::error('Similar content fetch failed', [
                 'resource_id' => $resourceId,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return [];
@@ -258,16 +261,16 @@ class RecommendationService
             return [
                 'content_id' => $interaction->learning_resource_id,
                 'type' => $interaction->interaction_type,
-                'duration' => $interaction->duration,
+                'duration' => $interaction->watch_duration,
                 'rating' => $interaction->rating,
-                'progress' => $interaction->progress_percentage,
+                'progress' => $interaction->watch_percentage,
                 'completed' => $interaction->completed,
                 'timestamp' => $interaction->created_at->timestamp,
                 'content_metadata' => [
-                    'category' => $interaction->resource->category_id ?? null,
+                    'category' => $interaction->resource->content_category_id ?? null,
                     'tags' => $interaction->resource->tags ?? [],
-                    'difficulty' => $interaction->resource->difficulty_level ?? null
-                ]
+                    'difficulty' => $interaction->resource->difficulty_level ?? null,
+                ],
             ];
         })->toArray();
     }
@@ -296,7 +299,7 @@ class RecommendationService
                 'estimated_minutes' => $resource->estimated_minutes,
                 'score' => 0.5,
                 'reason' => 'Popular with other learners',
-                'recommendation_type' => 'fallback_popular'
+                'recommendation_type' => 'fallback_popular',
             ];
         })->toArray();
     }
@@ -316,7 +319,7 @@ class RecommendationService
             'personalized' => 'Personalized just for you',
             'trending' => 'Trending now',
             'new' => 'Newly added',
-            'skill_gap' => 'Helps with a skill you\'re building'
+            'skill_gap' => 'Helps with a skill you\'re building',
         ];
 
         return $reasons[$reason] ?? 'Recommended for you';
