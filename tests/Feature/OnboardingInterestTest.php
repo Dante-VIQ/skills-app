@@ -9,6 +9,6 @@ it('renders the interests onboarding page with the enabling script', function ()
     $this->actingAs($user)
         ->get(route('onboarding.interests'))
         ->assertOk()
-        ->assertSee('id="submitBtn"')
-        ->assertSee('updateButtonState()');
+        ->assertSeeHtml('id="submitBtn"')
+        ->assertSeeHtml('updateButtonState()');
 });

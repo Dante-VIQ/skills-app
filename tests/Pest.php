@@ -1,5 +1,9 @@
 <?php
 
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,8 +15,14 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        // Roles/permissions are required by most of the app (middleware,
+        // onboarding, dashboards). Seed them once per test so individual
+        // test files don't each need their own Role::firstOrCreate calls.
+        $this->seed(RolesAndPermissionsSeeder::class);
+    })
     ->in('Feature');
 
 /*

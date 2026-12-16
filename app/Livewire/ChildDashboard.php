@@ -3,19 +3,22 @@
 namespace App\Livewire;
 
 use App\Models\User;
-use Livewire\Component;
-use App\Services\ContentService;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Auth;
 use App\Services\ContentRecommendationService;
+use App\Services\ContentService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Livewire\Component;
 
 class ChildDashboard extends Component
 {
     public $feed = [];
+
     public $showOnboarding = false;
+
     public $onboardingData = [];
 
     protected $contentRecommendationService;
+
     protected $contentService;
 
     public function boot(ContentRecommendationService $contentRecommendationService, ContentService $contentService)
@@ -30,13 +33,13 @@ class ChildDashboard extends Component
         /** @var User $child */
         $child = Auth::user();
 
-        if (!$child || !$child->isChild()) {
+        if (! $child || ! $child->isChild()) {
             // If not a child, redirect appropriately
             return $this->redirect(route('home'), navigate: true);
         }
 
         // Check if child needs onboarding
-        if (!$child->onboarding_completed) {
+        if (! $child->onboarding_completed) {
             $this->showOnboarding = true;
 
             // If we're on dashboard but not onboarded, redirect to onboarding page
@@ -53,7 +56,7 @@ class ChildDashboard extends Component
         /** @var User $child */
         $child = Auth::user();
 
-        if (!$child || !$child->isChild()) {
+        if (! $child || ! $child->isChild()) {
             return;
         }
 
@@ -82,7 +85,7 @@ class ChildDashboard extends Component
             );
 
             // Redirect to dashboard after successful onboarding
-            return $this->redirect(route('child.home'), navigate: true);
+            return $this->redirect(route('child.dashboard'), navigate: true);
 
         } catch (\JsonException $e) {
             $this->dispatch('onboarding-error',
@@ -90,7 +93,7 @@ class ChildDashboard extends Component
             );
         } catch (\Exception $e) {
             $this->dispatch('onboarding-error',
-                message: 'An error occurred: ' . $e->getMessage()
+                message: 'An error occurred: '.$e->getMessage()
             );
         }
     }
@@ -100,8 +103,9 @@ class ChildDashboard extends Component
         /** @var User $child */
         $child = Auth::user();
 
-        if (!$child || !$child->isChild()) {
+        if (! $child || ! $child->isChild()) {
             $this->feed = [];
+
             return;
         }
 
@@ -126,7 +130,7 @@ class ChildDashboard extends Component
             }
         } catch (\Exception $e) {
             // Log error and show placeholder
-            Log::error('Error loading feed: ' . $e->getMessage());
+            Log::error('Error loading feed: '.$e->getMessage());
             $this->feed = $this->getPlaceholderFeed();
         }
     }
@@ -164,7 +168,7 @@ class ChildDashboard extends Component
                 'description' => 'Start your learning journey with fun activities.',
                 'type' => 'welcome',
                 'duration' => '5 min',
-                'icon' => '🎉'
+                'icon' => '🎉',
             ],
             [
                 'id' => 2,
@@ -172,7 +176,7 @@ class ChildDashboard extends Component
                 'description' => 'Discover how robots work and how to build them.',
                 'type' => 'video',
                 'duration' => '10 min',
-                'icon' => '🤖'
+                'icon' => '🤖',
             ],
             [
                 'id' => 3,
@@ -180,7 +184,7 @@ class ChildDashboard extends Component
                 'description' => 'Draw your favorite animal in a creative way.',
                 'type' => 'activity',
                 'duration' => '15 min',
-                'icon' => '🎨'
+                'icon' => '🎨',
             ],
         ];
     }
@@ -203,7 +207,7 @@ class ChildDashboard extends Component
         // Check if user is authenticated and is a child
         $user = Auth::user();
 
-        if (!$user || !$user->isChild()) {
+        if (! $user || ! $user->isChild()) {
             // If not a child, show appropriate view or redirect
             return view('livewire.auth-redirect');
         }
