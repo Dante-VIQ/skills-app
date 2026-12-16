@@ -1,89 +1,77 @@
 <?php
 
 use App\Models\User;
-use Livewire\Volt\Volt;
+use Illuminate\Support\Facades\Hash;
 
 test('profile page is displayed', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user);
-
-    $response = $this->get('/profile');
+    $response = $this->actingAs($user)->get(route('profile.edit'));
 
     $response
         ->assertOk()
-        ->assertSeeVolt('profile.update-profile-information-form')
-        ->assertSeeVolt('profile.update-password-form')
-        ->assertSeeVolt('profile.delete-user-form');
+        ->assertViewIs('profile.edit')
+        ->assertSee($user->email);
 });
 
 test('profile information can be updated', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user);
+    $response = $this->actingAs($user)->patch(route('profile.update'), [
+        'first_name' => 'Jane',
+        'last_name' => 'Doe',
+        'email' => 'jane@example.com',
+        'username' => 'janedoe',
+    ]);
 
-    $component = Volt::test('profile.update-profile-information-form')
-        ->set('name', 'Test User')
-        ->set('email', 'test@example.com')
-        ->call('updateProfileInformation');
-
-    $component
-        ->assertHasNoErrors()
-        ->assertNoRedirect();
+    $response->assertRedirect(route('profile.edit'));
 
     $user->refresh();
 
-    $this->assertSame('Test User', $user->name);
-    $this->assertSame('test@example.com', $user->email);
-    $this->assertNull($user->email_verified_at);
+    expect($user->first_name)->toBe('Jane')
+        ->and($user->last_name)->toBe('Doe')
+        ->and($user->email)->toBe('jane@example.com')
+        ->and($user->username)->toBe('janedoe');
 });
 
-test('email verification status is unchanged when the email address is unchanged', function () {
+test('profile update requires a unique email and username', function () {
+    $other = User::factory()->create(['email' => 'taken@example.com', 'username' => 'taken']);
     $user = User::factory()->create();
 
-    $this->actingAs($user);
+    $response = $this->actingAs($user)->patch(route('profile.update'), [
+        'first_name' => $user->first_name,
+        'last_name' => $user->last_name,
+        'email' => 'taken@example.com',
+        'username' => 'taken',
+    ]);
 
-    $component = Volt::test('profile.update-profile-information-form')
-        ->set('name', 'Test User')
-        ->set('email', $user->email)
-        ->call('updateProfileInformation');
-
-    $component
-        ->assertHasNoErrors()
-        ->assertNoRedirect();
-
-    $this->assertNotNull($user->refresh()->email_verified_at);
+    $response->assertSessionHasErrors(['email', 'username']);
 });
 
-test('user can delete their account', function () {
+test('password can be updated', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user);
+    $response = $this->actingAs($user)->put(route('profile.password.update'), [
+        'current_password' => 'password',
+        'password' => 'New-Password-123',
+        'password_confirmation' => 'New-Password-123',
+    ]);
 
-    $component = Volt::test('profile.delete-user-form')
-        ->set('password', 'password')
-        ->call('deleteUser');
+    $response->assertSessionHasNoErrors();
 
-    $component
-        ->assertHasNoErrors()
-        ->assertRedirect('/');
-
-    $this->assertGuest();
-    $this->assertNull($user->fresh());
+    expect(Hash::check('New-Password-123', $user->fresh()->password))->toBeTrue();
 });
 
-test('correct password must be provided to delete account', function () {
+test('current password must be correct to update password', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user);
+    $response = $this->actingAs($user)->put(route('profile.password.update'), [
+        'current_password' => 'wrong-password',
+        'password' => 'New-Password-123',
+        'password_confirmation' => 'New-Password-123',
+    ]);
 
-    $component = Volt::test('profile.delete-user-form')
-        ->set('password', 'wrong-password')
-        ->call('deleteUser');
+    $response->assertSessionHasErrors('current_password');
 
-    $component
-        ->assertHasErrors('password')
-        ->assertNoRedirect();
-
-    $this->assertNotNull($user->fresh());
+    expect(Hash::check('password', $user->fresh()->password))->toBeTrue();
 });

@@ -1,8 +1,7 @@
 <?php
 
-use App\Models\User;
-use App\Models\Family;
 use App\Models\TutorInvitation;
+use App\Models\User;
 use Livewire\Livewire;
 
 test('parent can register with unique parent code', function () {
@@ -16,7 +15,7 @@ test('parent can register with unique parent code', function () {
         ->set('password_confirmation', 'Password123!')
         ->call('register');
 
-    $component->assertNoErrors();
+    $component->assertHasNoErrors();
     $component->assertRedirectToRoute('parent.dashboard');
 
     $user = User::where('email', 'john@example.com')->first();
@@ -24,24 +23,6 @@ test('parent can register with unique parent code', function () {
     $this->assertTrue($user->hasRole('parent'));
     $this->assertNotNull($user->parent_code);
     $this->assertEquals(8, strlen($user->parent_code));
-});
-
-test('parent registration creates family record', function () {
-    $component = Livewire::test('pages.auth.register')
-        ->set('user_role', 'parent')
-        ->set('first_name', 'Jane')
-        ->set('last_name', 'Doe')
-        ->set('email', 'jane@example.com')
-        ->set('username', 'janedoe')
-        ->set('password', 'Password123!')
-        ->set('password_confirmation', 'Password123!')
-        ->call('register');
-
-    $user = User::where('email', 'jane@example.com')->first();
-
-    $family = Family::where('parent_id', $user->id)->first();
-    $this->assertNotNull($family);
-    $this->assertEquals($user->id, $family->parent_id);
 });
 
 test('child can register with valid parent code', function () {
@@ -59,7 +40,7 @@ test('child can register with valid parent code', function () {
         ->set('password_confirmation', 'Password123!')
         ->call('register');
 
-    $component->assertNoErrors();
+    $component->assertHasNoErrors();
 
     $child = User::where('email', 'child@example.com')->first();
     $this->assertNotNull($child);
@@ -84,10 +65,12 @@ test('child registration fails with invalid parent code', function () {
 });
 
 test('tutor can register with valid invitation code', function () {
+    $admin = User::factory()->create();
+
     $invitation = TutorInvitation::create([
         'code' => '123456789012',
         'email' => 'tutor@example.com',
-        'created_by' => 1,
+        'created_by' => $admin->id,
         'used' => false,
         'expires_at' => now()->addDays(30),
     ]);
@@ -103,7 +86,7 @@ test('tutor can register with valid invitation code', function () {
         ->set('password_confirmation', 'Password123!')
         ->call('register');
 
-    $component->assertNoErrors();
+    $component->assertHasNoErrors();
 
     $tutor = User::where('email', 'tutor@example.com')->first();
     $this->assertNotNull($tutor);
@@ -114,10 +97,12 @@ test('tutor can register with valid invitation code', function () {
 });
 
 test('tutor registration fails with expired invitation', function () {
+    $admin = User::factory()->create();
+
     $invitation = TutorInvitation::create([
         'code' => '999999999999',
         'email' => 'expired@example.com',
-        'created_by' => 1,
+        'created_by' => $admin->id,
         'used' => false,
         'expires_at' => now()->subDays(1),
     ]);

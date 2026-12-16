@@ -65,7 +65,7 @@ new class extends Component {
                             </x-dropdown-link>
 
 
-                            <x-dropdown-link href="route('parent.add-child')" wire:navigate>
+                            <x-dropdown-link :href="route('parent.add-child')" wire:navigate>
                                 {{ __('Add Child') }}
                             </x-dropdown-link>
 
@@ -73,7 +73,7 @@ new class extends Component {
                                 {{ __('Assignments') }}
                             </x-dropdown-link>
                         @else
-                            <x-dropdown-link :href="route('child.home')" wire:navigate>
+                            <x-dropdown-link :href="route('child.dashboard')" wire:navigate>
                                 {{ __('Dashboard') }}
                             </x-dropdown-link>
 

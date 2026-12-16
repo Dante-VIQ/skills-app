@@ -13,16 +13,18 @@ test('login screen can be rendered', function () {
 
 test('users can authenticate using the login screen', function () {
     $user = User::factory()->create();
+    $user->assignRole('parent');
 
     $component = Volt::test('pages.auth.login')
-        ->set('form.email', $user->email)
+        ->set('form.login', $user->email)
         ->set('form.password', 'password');
 
     $component->call('login');
 
+    // Login redirects by role rather than to a single generic dashboard.
     $component
         ->assertHasNoErrors()
-        ->assertRedirect(route('dashboard', absolute: false));
+        ->assertRedirect(route('parent.dashboard', absolute: false));
 
     $this->assertAuthenticated();
 });
@@ -31,7 +33,7 @@ test('users can not authenticate with invalid password', function () {
     $user = User::factory()->create();
 
     $component = Volt::test('pages.auth.login')
-        ->set('form.email', $user->email)
+        ->set('form.login', $user->email)
         ->set('form.password', 'wrong-password');
 
     $component->call('login');
@@ -45,14 +47,16 @@ test('users can not authenticate with invalid password', function () {
 
 test('navigation menu can be rendered', function () {
     $user = User::factory()->create();
+    $user->assignRole('parent');
 
     $this->actingAs($user);
 
-    $response = $this->get('/dashboard');
+    $response = $this->get(route('parent.dashboard'));
 
     $response
         ->assertOk()
-        ->assertSeeVolt('layout.navigation');
+        ->assertSee(route('parent.children'))
+        ->assertSee(route('parent.assignments'));
 });
 
 test('users can logout', function () {

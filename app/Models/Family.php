@@ -4,9 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-
 class Family extends Model
 {
+    protected $table = 'family';
+
     protected $fillable = ['parent_id', 'child_id'];
 
     public function parent()
