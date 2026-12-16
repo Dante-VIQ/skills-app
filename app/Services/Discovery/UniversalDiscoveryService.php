@@ -1,11 +1,12 @@
 <?php
+
 // app/Services/Discovery/UniversalDiscoveryService.php
 
 namespace App\Services\Discovery;
 
-use App\Models\User;
 use App\Models\CuratedResource;
 use App\Models\LearningResource;
+use App\Models\User;
 use App\Services\YouTubeService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -13,8 +14,9 @@ use Illuminate\Support\Facades\Log;
 class UniversalDiscoveryService
 {
     protected $youtubeService;
+
     protected $sources = [];
-    
+
     public function __construct(YouTubeService $youtubeService)
     {
         $this->youtubeService = $youtubeService;
@@ -30,22 +32,22 @@ class UniversalDiscoveryService
         ?User $user = null
     ): Collection {
         $results = collect();
-        
+
         // 1. Search YouTube
         $youtubeResults = $this->searchYouTube($interests, $difficulty, $user);
         $results = $results->concat($youtubeResults);
-        
+
         // 2. Search Curated Resources
         $curatedResults = $this->searchCurated($interests, $difficulty);
         $results = $results->concat($curatedResults);
-        
+
         // 3. Search Internal Resources
         $internalResults = $this->searchInternal($interests, $difficulty);
         $results = $results->concat($internalResults);
-        
+
         // 4. Score and rank
         $scored = $this->scoreResults($results, $user);
-        
+
         return $scored->take($limit);
     }
 
@@ -62,7 +64,7 @@ class UniversalDiscoveryService
         if ($subTopic) {
             $interests[] = $subTopic;
         }
-        
+
         return $this->searchMultiSource(
             interests: $interests,
             limit: $limit,
@@ -77,16 +79,16 @@ class UniversalDiscoveryService
     {
         try {
             $query = implode(' ', $interests);
-            
+
             // Add educational context based on age
             if ($user && $this->isChild($user)) {
-                $query .= " educational for kids";
+                $query .= ' educational for kids';
             } else {
-                $query .= " tutorial";
+                $query .= ' tutorial';
             }
-            
+
             $results = $this->youtubeService->searchEducationalVideos($query, 10);
-            
+
             return collect($results)->map(function ($video) use ($interests) {
                 return [
                     'type' => 'youtube',
@@ -102,6 +104,7 @@ class UniversalDiscoveryService
             });
         } catch (\Exception $e) {
             Log::error('YouTube search failed', ['error' => $e->getMessage()]);
+
             return collect();
         }
     }
@@ -117,7 +120,7 @@ class UniversalDiscoveryService
             ->where(function ($query) use ($interests) {
                 foreach ($interests as $interest) {
                     $query->orWhere('topic', 'like', "%{$interest}%")
-                          ->orWhereJsonContains('tags', $interest);
+                        ->orWhereJsonContains('tags', $interest);
                 }
             })
             ->with('source')
@@ -151,8 +154,8 @@ class UniversalDiscoveryService
             ->where(function ($query) use ($interests) {
                 foreach ($interests as $interest) {
                     $query->orWhere('title', 'like', "%{$interest}%")
-                          ->orWhere('description', 'like', "%{$interest}%")
-                          ->orWhereJsonContains('tags', $interest);
+                        ->orWhere('description', 'like', "%{$interest}%")
+                        ->orWhereJsonContains('tags', $interest);
                 }
             })
             ->limit(10)
@@ -182,30 +185,30 @@ class UniversalDiscoveryService
     {
         return $results->map(function ($item) use ($user) {
             $score = $item['raw_score'] ?? 0.5;
-            
+
             // Boost based on user's past behavior
             if ($user) {
                 $score *= $this->getBehaviorBoost($item, $user);
             }
-            
+
             // Boost based on source trust
             $score *= $this->getSourceTrust($item['source'] ?? '');
-            
+
             // Boost based on recency (if available)
             if (isset($item['created_at'])) {
                 $score *= $this->getRecencyBoost($item['created_at']);
             }
-            
+
             $item['score'] = min($score, 1.0);
             $item['final_score'] = round($item['score'] * 100);
-            
+
             return $item;
         })->sortByDesc('score');
     }
 
     protected function isChild($user): bool
     {
-        return $user && $user->role === 'child';
+        return $user && $user->isChild();
     }
 
     protected function getSourceIcon($slug): string
@@ -217,7 +220,7 @@ class UniversalDiscoveryService
             'freecodecamp' => '🔥',
             'youtube' => '📺',
         ];
-        
+
         return $icons[$slug] ?? '🔗';
     }
 
@@ -228,7 +231,7 @@ class UniversalDiscoveryService
             ->whereHas('resource', function ($q) use ($item) {
                 $q->whereJsonContains('tags', $item['topics'] ?? []);
             })->count();
-        
+
         return 1 + ($similarCount * 0.05);
     }
 
@@ -242,13 +245,14 @@ class UniversalDiscoveryService
             'YouTube' => 0.9,
             'SkillDNA' => 1.0,
         ];
-        
+
         return $trustScores[$source] ?? 1.0;
     }
 
     protected function getRecencyBoost($date): float
     {
         $days = now()->diffInDays($date);
+
         return max(0.8, 1 - ($days * 0.01));
     }
 }

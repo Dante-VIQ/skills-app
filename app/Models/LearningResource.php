@@ -2,16 +2,41 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class LearningResource extends Model
 {
-      /**
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'source_metadata' => 'array',
+            'learning_objectives' => 'array',
+            'prerequisites' => 'array',
+            'materials_needed' => 'array',
+            'code_samples' => 'array',
+            'tags' => 'array',
+            'is_published' => 'boolean',
+            'is_free' => 'boolean',
+        ];
+    }
+
+    /**
      * Get all interactions for this resource
      */
     public function interactions()
     {
         return $this->hasMany(UserInteraction::class);
+    }
+
+    /**
+     * Get the content category this resource belongs to.
+     */
+    public function category()
+    {
+        return $this->belongsTo(ContentCategory::class, 'content_category_id');
     }
 
     /**
@@ -28,8 +53,8 @@ class LearningResource extends Model
     public function interactingUsers()
     {
         return $this->belongsToMany(User::class, 'user_interactions')
-                    ->withPivot('interaction_type', 'rating', 'completed')
-                    ->withTimestamps();
+            ->withPivot('interaction_type', 'rating', 'completed')
+            ->withTimestamps();
     }
 
     /**
@@ -48,9 +73,12 @@ class LearningResource extends Model
     public function getCompletionRateAttribute()
     {
         $total = $this->interactions()->count();
-        if ($total === 0) return 0;
-        
+        if ($total === 0) {
+            return 0;
+        }
+
         $completed = $this->interactions()->where('completed', true)->count();
+
         return round(($completed / $total) * 100, 2);
     }
 
@@ -70,7 +98,7 @@ class LearningResource extends Model
         return [
             'age_groups' => $this->getAgeGroupBreakdown(),
             'interest_areas' => $this->getInterestBreakdown(),
-            'completion_by_difficulty' => $this->getCompletionByDifficulty()
+            'completion_by_difficulty' => $this->getCompletionByDifficulty(),
         ];
     }
 
@@ -97,16 +125,16 @@ class LearningResource extends Model
         return [
             'beginner' => $this->interactions()
                 ->where('completed', true)
-                ->whereHas('user', fn($q) => $q->where('skill_level->general', 'beginner'))
+                ->whereHas('user', fn ($q) => $q->where('skill_level->general', 'beginner'))
                 ->count(),
             'intermediate' => $this->interactions()
                 ->where('completed', true)
-                ->whereHas('user', fn($q) => $q->where('skill_level->general', 'intermediate'))
+                ->whereHas('user', fn ($q) => $q->where('skill_level->general', 'intermediate'))
                 ->count(),
             'advanced' => $this->interactions()
                 ->where('completed', true)
-                ->whereHas('user', fn($q) => $q->where('skill_level->general', 'advanced'))
-                ->count()
+                ->whereHas('user', fn ($q) => $q->where('skill_level->general', 'advanced'))
+                ->count(),
         ];
     }
 
@@ -127,55 +155,57 @@ class LearningResource extends Model
     {
         $this->increment('completion_count');
     }
+
     /**
- * Get external resources linked to this learning resource
- */
-public function externalResources()
-{
-    return $this->belongsToMany(
-        CuratedResource::class,
-        'learning_resource_external',
-        'learning_resource_id',
-        'external_resource_id'
-    )->withPivot('relationship_type', 'display_order')
-     ->withTimestamps()
-     ->orderByPivot('display_order');
-}
+     * Get external resources linked to this learning resource
+     */
+    public function externalResources()
+    {
+        return $this->belongsToMany(
+            CuratedResource::class,
+            'learning_resource_external',
+            'learning_resource_id',
+            'external_resource_id'
+        )->withPivot('relationship_type', 'display_order')
+            ->withTimestamps()
+            ->orderByPivot('display_order');
+    }
 
-/**
- * Get primary external resources
- */
-public function primaryExternalResources()
-{
-    return $this->externalResources()
-        ->wherePivot('relationship_type', 'primary');
-}
+    /**
+     * Get primary external resources
+     */
+    public function primaryExternalResources()
+    {
+        return $this->externalResources()
+            ->wherePivot('relationship_type', 'primary');
+    }
 
-/**
- * Get supplemental external resources
- */
-public function supplementalExternalResources()
-{
-    return $this->externalResources()
-        ->wherePivot('relationship_type', 'supplemental');
-}
+    /**
+     * Get supplemental external resources
+     */
+    public function supplementalExternalResources()
+    {
+        return $this->externalResources()
+            ->wherePivot('relationship_type', 'supplemental');
+    }
 
-/**
- * Get prerequisite external resources
- */
-public function prerequisiteExternalResources()
-{
-    return $this->externalResources()
-        ->wherePivot('relationship_type', 'prerequisite');
-}
-// app/Models/UserInteraction.php
-public function resource()
-{
-    return $this->belongsTo(LearningResource::class, 'learning_resource_id');
-}
+    /**
+     * Get prerequisite external resources
+     */
+    public function prerequisiteExternalResources()
+    {
+        return $this->externalResources()
+            ->wherePivot('relationship_type', 'prerequisite');
+    }
 
-public function learningResource()
-{
-    return $this->belongsTo(LearningResource::class, 'learning_resource_id');
-}
+    // app/Models/UserInteraction.php
+    public function resource()
+    {
+        return $this->belongsTo(LearningResource::class, 'learning_resource_id');
+    }
+
+    public function learningResource()
+    {
+        return $this->belongsTo(LearningResource::class, 'learning_resource_id');
+    }
 }
