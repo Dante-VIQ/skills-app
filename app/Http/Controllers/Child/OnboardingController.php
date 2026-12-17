@@ -22,56 +22,6 @@ class OnboardingController extends Controller
     }
 
     /**
-     * Show interest selection page
-     */
-    public function showInterests()
-    {
-        $interestCategories = [
-            'programming' => [
-                'name' => 'Programming',
-                'icon' => '💻',
-                'subcategories' => ['Python', 'JavaScript', 'HTML/CSS', 'Scratch', 'Robotics'],
-            ],
-            'mathematics' => [
-                'name' => 'Mathematics',
-                'icon' => '🔢',
-                'subcategories' => ['Arithmetic', 'Algebra', 'Geometry', 'Calculus', 'Statistics'],
-            ],
-            'science' => [
-                'name' => 'Science',
-                'icon' => '🔬',
-                'subcategories' => ['Biology', 'Chemistry', 'Physics', 'Astronomy', 'Earth Science'],
-            ],
-            'robotics' => [
-                'name' => 'Robotics',
-                'icon' => '🤖',
-                'subcategories' => ['LEGO Robotics', 'Arduino', 'Coding', 'Engineering'],
-            ],
-            'language_arts' => [
-                'name' => 'Language Arts',
-                'icon' => '📝',
-                'subcategories' => ['Reading', 'Writing', 'Grammar', 'Vocabulary'],
-            ],
-            'social_studies' => [
-                'name' => 'Social Studies',
-                'icon' => '🌍',
-                'subcategories' => ['History', 'Geography', 'Civics', 'Economics'],
-            ],
-            'art' => [
-                'name' => 'Art & Music',
-                'icon' => '🎨',
-                'subcategories' => ['Drawing', 'Painting', 'Music Theory', 'Instruments'],
-            ],
-        ];
-
-        return view('child.onboarding.interest', compact('interestCategories'));
-    }
-
-    /**
-     * Save user interests
-     */
-
-    /**
      * Show onboarding welcome page
      */
     public function index()
@@ -124,7 +74,7 @@ class OnboardingController extends Controller
                 $child->avatar = $path;
             } elseif ($request->avatar_type === 'emoji') {
                 // Store emoji as avatar (you can store emoji code or use avatars library)
-                $child->avatar = 'emoji:' . $request->avatar_emoji;
+                $child->avatar = 'emoji:'.$request->avatar_emoji;
             } else {
                 // Default avatar - generate based on initials
                 $child->avatar = null; // Will use initials in view
@@ -140,7 +90,8 @@ class OnboardingController extends Controller
                 'next_url' => route('child.onboarding.step2'),
             ]);
         } catch (\Exception $e) {
-            Log::error('Avatar save failed: ' . $e->getMessage());
+            Log::error('Avatar save failed: '.$e->getMessage());
+
             return response()->json(
                 [
                     'success' => false,
@@ -171,36 +122,36 @@ class OnboardingController extends Controller
     /**
      * Save Interests
      */
-public function saveInterests(Request $request)
-{
-    $request->validate([
-        'interests' => 'required|array|min:3',
-        'interests.*' => 'string',
-    ]);
-
-    $user = Auth::user();
-
-    // Clear existing interests
-    UserInterest::where('user_id', $user->id)->delete();
-
-    // Save new interests – only fill columns that exist in the table
-    $savedInterests = [];
-    foreach ($request->interests as $interest) {
-        [$category, $subcategory] = explode(':', $interest) + [null, null];
-
-        $savedInterests[] = UserInterest::create([
-            'user_id'     => $user->id,
-            'category'    => $category,
-            'subcategory' => $subcategory,
+    public function saveInterests(Request $request)
+    {
+        $request->validate([
+            'interests' => 'required|array|min:3',
+            'interests.*' => 'string',
         ]);
+
+        $user = Auth::user();
+
+        // Clear existing interests
+        UserInterest::where('user_id', $user->id)->delete();
+
+        // Save new interests – only fill columns that exist in the table
+        $savedInterests = [];
+        foreach ($request->interests as $interest) {
+            [$category, $subcategory] = explode(':', $interest) + [null, null];
+
+            $savedInterests[] = UserInterest::create([
+                'user_id' => $user->id,
+                'category' => $category,
+                'subcategory' => $subcategory,
+            ]);
+        }
+
+        // Convert to Collection before passing to discovery service
+        $interestsCollection = collect($savedInterests);
+        $this->discoveryService->discoverForUser($user, $interestsCollection, 50);
+
+        return redirect()->route('dashboard')->with('success', 'Thanks! We\'re finding the best content for you.');
     }
-
-    // Convert to Collection before passing to discovery service
-    $interestsCollection = collect($savedInterests);
-    $this->discoveryService->discoverForUser($user, $interestsCollection, 50);
-
-    return redirect()->route('dashboard')->with('success', 'Thanks! We\'re finding the best content for you.');
-}
 
     /**
      * Update interests (from profile)
@@ -223,27 +174,28 @@ public function saveInterests(Request $request)
     /**
      * Calculate implicit interests from user behavior
      */
-protected function calculateImplicitInterests($user)
-{
-    // Get categories from completed resources
-    $completedCategories = $user->completedResources()
-        ->with('resource.category')
-        ->get()
-        ->groupBy('resource.category.name')
-        ->map->count();
+    protected function calculateImplicitInterests($user)
+    {
+        // Get categories from completed resources
+        $completedCategories = $user->completedResources()
+            ->with('resource.category')
+            ->get()
+            ->groupBy('resource.category.name')
+            ->map->count();
 
-    foreach ($completedCategories as $category => $count) {
-        UserInterest::updateOrCreate(
-            [
-                'user_id'  => $user->id,
-                'category' => $category,
-            ],
-            [
-                'subcategory' => null,
-            ]
-        );
+        foreach ($completedCategories as $category => $count) {
+            UserInterest::updateOrCreate(
+                [
+                    'user_id' => $user->id,
+                    'category' => $category,
+                ],
+                [
+                    'subcategory' => null,
+                ]
+            );
+        }
     }
-}
+
     /**
      * Step 3: Learning Goals
      */
@@ -285,7 +237,8 @@ protected function calculateImplicitInterests($user)
                 'next_url' => route('child.onboarding.step4'),
             ]);
         } catch (\Exception $e) {
-            Log::error('Goals save failed: ' . $e->getMessage());
+            Log::error('Goals save failed: '.$e->getMessage());
+
             return response()->json(
                 [
                     'success' => false,
@@ -335,13 +288,14 @@ protected function calculateImplicitInterests($user)
             $child->activities()->create([
                 'type' => 'onboarding_completed',
                 'title' => 'Completed Onboarding',
-                'description' => 'Set up profile with ' . count($child->interests ?? []) . ' interests',
+                'description' => 'Set up profile with '.count($child->interests ?? []).' interests',
                 'status' => 'completed',
             ]);
 
             return redirect()->route('child.dashboard')->with('success', '🎉 Welcome to SkillDNA! Your learning adventure begins now!');
         } catch (\Exception $e) {
-            Log::error('Onboarding completion failed: ' . $e->getMessage());
+            Log::error('Onboarding completion failed: '.$e->getMessage());
+
             return redirect()->back()->with('error', 'Something went wrong. Please try again.');
         }
     }
@@ -363,7 +317,8 @@ protected function calculateImplicitInterests($user)
 
             return redirect()->route('child.dashboard')->with('info', 'You can complete your profile anytime from settings.');
         } catch (\Exception $e) {
-            Log::error('Onboarding skip failed: ' . $e->getMessage());
+            Log::error('Onboarding skip failed: '.$e->getMessage());
+
             return redirect()->back()->with('error', 'Something went wrong. Please try again.');
         }
     }
@@ -374,6 +329,7 @@ protected function calculateImplicitInterests($user)
     public function getCurrentStep()
     {
         $step = session('onboarding_step', 1);
+
         return response()->json(['step' => $step]);
     }
 }
