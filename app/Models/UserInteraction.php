@@ -90,6 +90,9 @@ class UserInteraction extends Model
             // Update user profile for recommendations
             $interaction->updateUserProfile();
 
+            // Update structured Skill/UserSkill progress for completed interactions
+            $interaction->updateUserSkills();
+
             // Clear recommendation cache for this user
             cache()->forget("recommendations:{$interaction->user_id}");
         });
@@ -335,6 +338,70 @@ class UserInteraction extends Model
         }
 
         $user->skill_levels = $skillLevels;
+    }
+
+    /**
+     * Update the structured Skill/UserSkill progress records for every
+     * skill this resource contributes to, based on how many of that
+     * skill's linked resources the user has now completed.
+     */
+    protected function updateUserSkills(): void
+    {
+        if (! $this->completed || ! $this->resource) {
+            return;
+        }
+
+        try {
+            $skills = $this->resource->skills;
+
+            if ($skills->isEmpty()) {
+                return;
+            }
+
+            foreach ($skills as $skill) {
+                $totalModules = max($skill->learningResources()->count(), 1);
+
+                $completedModules = static::where('user_id', $this->user_id)
+                    ->where('completed', true)
+                    ->whereHas('resource.skills', function ($query) use ($skill) {
+                        $query->where('skills.id', $skill->id);
+                    })
+                    ->distinct('learning_resource_id')
+                    ->count('learning_resource_id');
+
+                $progress = min(100, round(($completedModules / $totalModules) * 100, 2));
+
+                UserSkill::updateOrCreate(
+                    ['user_id' => $this->user_id, 'skill_id' => $skill->id],
+                    [
+                        'progress' => $progress,
+                        'modules_completed' => $completedModules,
+                        'total_modules' => $totalModules,
+                        'level' => $this->levelForSkillProgress($progress),
+                        'last_practiced_at' => now(),
+                    ]
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Could not update user skill progress', [
+                'user_id' => $this->user_id,
+                'resource_id' => $this->learning_resource_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Map a 0-100 skill progress value onto the user_skills.level labels.
+     */
+    protected function levelForSkillProgress(float $progress): string
+    {
+        return match (true) {
+            $progress >= 100 => 'expert',
+            $progress >= 67 => 'advanced',
+            $progress >= 34 => 'intermediate',
+            default => 'beginner',
+        };
     }
 
     // ============= ANALYTICS METHODS =============
