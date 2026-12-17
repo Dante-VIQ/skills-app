@@ -3,8 +3,11 @@
 namespace Tests\Feature\Brain;
 
 use App\Models\User;
+use App\Models\UserInterest;
 use App\Services\Brain\PersonalizationBrain;
+use App\Services\Discovery\AutomatedContentDiscovery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -81,5 +84,34 @@ class PersonalizationBrainTest extends TestCase
         $result2 = $brain->shouldUseBrain($user);
 
         $this->assertSame($result1, $result2, 'Rollout must be deterministic per user.');
+    }
+
+    public function test_insight_failures_are_logged_instead_of_silently_swallowed()
+    {
+        config(['brain.enabled' => true]);
+
+        $user = User::factory()->create();
+        $user->assignRole('child');
+        UserInterest::create(['user_id' => $user->id, 'category' => 'science']);
+
+        $this->partialMock(AutomatedContentDiscovery::class, function ($mock) {
+            $mock->shouldReceive('searchByTopic')->andThrow(new \RuntimeException('boom'));
+        });
+
+        Log::shouldReceive('warning')
+            ->once()
+            ->with('Trending topic lookup failed in Brain', \Mockery::on(function ($context) use ($user) {
+                return $context['user_id'] === $user->id
+                    && $context['topic'] === 'science'
+                    && $context['error'] === 'boom';
+            }));
+        Log::shouldReceive('warning')->withAnyArgs()->zeroOrMoreTimes();
+        Log::shouldReceive('info')->withAnyArgs()->zeroOrMoreTimes();
+        Log::shouldReceive('error')->withAnyArgs()->zeroOrMoreTimes();
+
+        $brain = app(PersonalizationBrain::class);
+        $output = $brain->think($user);
+
+        $this->assertNull($output->toArray()['insights']['trending_topic']);
     }
 }
