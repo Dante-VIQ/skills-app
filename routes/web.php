@@ -1,7 +1,6 @@
 <?php
 
-use App\Http\Controllers\Child\LearningController;
-use App\Http\Controllers\Child\OnboardingController;
+use App\Http\Controllers\Child\OnboardingController as ChildOnboardingController;
 use App\Http\Controllers\Child\ProgressController;
 use App\Http\Controllers\ChildAssignmentController;
 use App\Http\Controllers\ChildDashboardController;
@@ -11,6 +10,7 @@ use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Master\ContentController;
 use App\Http\Controllers\Master\UserController;
 use App\Http\Controllers\MasterDashboardController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\ParentAssignmentController;
 use App\Http\Controllers\ParentDashboardController;
 use App\Http\Controllers\ProfileController;
@@ -45,13 +45,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/learning/refresh', [UniversalLearningController::class, 'refresh'])
             ->name('api.learning.refresh');
     });
-
-    // Route::get('/learning/{id}', [App\Http\Controllers\Child\LearningController::class, 'show'])
-    //     ->name('learning.show');
 });
 
 // Redirect old routes
-Route::redirect('/child/learn', '/learn');
 Route::redirect('/parent/learn', '/learn');
 Route::redirect('/tutor/learn', '/learn');
 // ======================
@@ -134,20 +130,12 @@ Route::middleware(['auth', 'can:manage-content'])->prefix('admin/youtube')->grou
     Route::get('/channel/{channelId}', [YouTubeController::class, 'channelVideos'])->name('admin.youtube.channel');
 });
 
-Route::middleware(['auth'])->group(function () {
-    // Main learning dashboard
-    Route::get('/learn', [LearningController::class, 'index'])->name('learning.index');
-
-    // Child-specific route (if you want a separate URL)
-    Route::get('/child/learn', [LearningController::class, 'index'])->name('child.learn');
-
-    // View specific resource
-    Route::get('/learn/{id}', [LearningController::class, 'show'])->name('learning.show');
-
-    // API endpoints
-    Route::post('/learn/track', [LearningController::class, 'trackInteraction'])->name('learning.track');
-    Route::get('/learn/more', [LearningController::class, 'getMoreRecommendations'])->name('learning.more');
-});
+// The nav still links to the 'child.learn' route name; point it at the one
+// real learning page (UniversalLearningController, registered above as
+// 'learn') instead of the removed, unreachable Child\LearningController.
+Route::middleware(['auth'])
+    ->get('/child/learn', [UniversalLearningController::class, 'index'])
+    ->name('child.learn');
 
 // ======================
 // PROFILE ROUTES
@@ -215,46 +203,46 @@ Route::middleware(['auth', 'verified', 'role:child'])
     ->name('child.onboarding.')
     ->group(function () {
         // Welcome page
-        Route::get('/', [OnboardingController::class, 'index'])->name('index');
+        Route::get('/', [ChildOnboardingController::class, 'index'])->name('index');
 
         // Step 1: Avatar
-        Route::get('/step1', [OnboardingController::class, 'step1'])->name('step1');
-        Route::post('/step1', [OnboardingController::class, 'saveAvatar'])->name('step1.save');
+        Route::get('/step1', [ChildOnboardingController::class, 'step1'])->name('step1');
+        Route::post('/step1', [ChildOnboardingController::class, 'saveAvatar'])->name('step1.save');
 
         // Step 2: Interests
-        Route::get('/step2', [OnboardingController::class, 'step2'])->name('step2');
-        Route::post('/step2', [OnboardingController::class, 'saveInterests'])->name('step2.save');
+        Route::get('/step2', [ChildOnboardingController::class, 'step2'])->name('step2');
+        Route::post('/step2', [ChildOnboardingController::class, 'saveInterests'])->name('step2.save');
 
         // Step 3: Goals
-        Route::get('/step3', [OnboardingController::class, 'step3'])->name('step3');
-        Route::post('/step3', [OnboardingController::class, 'saveGoals'])->name('step3.save');
+        Route::get('/step3', [ChildOnboardingController::class, 'step3'])->name('step3');
+        Route::post('/step3', [ChildOnboardingController::class, 'saveGoals'])->name('step3.save');
 
         // Step 4: Tour
-        Route::get('/step4', [OnboardingController::class, 'step4'])->name('step4');
+        Route::get('/step4', [ChildOnboardingController::class, 'step4'])->name('step4');
 
         // Complete
-        Route::post('/complete', [OnboardingController::class, 'complete'])->name('complete');
+        Route::post('/complete', [ChildOnboardingController::class, 'complete'])->name('complete');
 
         // Skip
-        Route::post('/skip', [OnboardingController::class, 'skip'])->name('skip');
+        Route::post('/skip', [ChildOnboardingController::class, 'skip'])->name('skip');
 
         // Get current step (AJAX)
-        Route::get('/current-step', [OnboardingController::class, 'getCurrentStep'])->name('current-step');
+        Route::get('/current-step', [ChildOnboardingController::class, 'getCurrentStep'])->name('current-step');
     });
 Route::middleware(['auth', 'verified', 'role:child'])
     ->prefix('child')
     ->name('child.')
     ->group(function () {
         // Onboarding routes (no onboarding check)
-        Route::get('/onboarding', [OnboardingController::class, 'index'])
+        Route::get('/onboarding', [ChildOnboardingController::class, 'index'])
             ->name('onboarding')
             ->withoutMiddleware(['check.onboarding']);
 
-        Route::post('/onboarding/complete', [OnboardingController::class, 'complete'])
+        Route::post('/onboarding/complete', [ChildOnboardingController::class, 'complete'])
             ->name('onboarding.complete')
             ->withoutMiddleware(['check.onboarding']);
 
-        Route::post('/onboarding/skip', [OnboardingController::class, 'skip'])
+        Route::post('/onboarding/skip', [ChildOnboardingController::class, 'skip'])
             ->name('onboarding.skip')
             ->withoutMiddleware(['check.onboarding']);
 
@@ -267,13 +255,6 @@ Route::middleware(['auth', 'verified', 'role:child'])
             // citizenship, ...). Referenced by name from
             // CheckUniversalSkillRequirements and from the nav.
             Route::get('/universal-skills', ChildUniversalSkillsPage::class)->name('universal.skills');
-
-            // // Learning routes
-            // Route::get('/child/learn', [App\Http\Controllers\Child\LearningController::class, 'index'])->name('Learn.index');
-            // Route::get('/learn/{module}', [App\Http\Controllers\Child\LearningController::class, 'show'])->name('learn.show');
-            // Route::post('/learn/{module}/complete', [App\Http\Controllers\Child\LearningController::class, 'completeModule'])->name('learn.complete');
-            // Route::get('/learn/saved', [App\Http\Controllers\Child\LearningController::class, 'savedContent'])->name('learn.saved');
-            // Route::post('/learn/{module}/toggle-save', [App\Http\Controllers\Child\LearningController::class, 'toggleSave'])->name('learn.toggle-save');
 
             // Progress routes
             Route::get('/progress', [ProgressController::class, 'index'])->name('progress');

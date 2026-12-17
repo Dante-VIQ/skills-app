@@ -123,7 +123,7 @@
                         </div>
                         <h3 class="font-bold text-gray-900 mb-1">{{ $content->title }}</h3>
                         <p class="text-sm text-gray-600 mb-3">{{ Str::limit($content->description, 60) }}</p>
-                        <a href="{{ route('child.learn.show', $content) }}"
+                        <a href="{{ route('learn') }}"
                            class="block w-full text-center py-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-md hover:opacity-90">
                             Watch Now
                         </a>
@@ -163,7 +163,7 @@
                 <div class="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
                     <h4 class="font-medium text-gray-900">{{ $content->title }}</h4>
                     <p class="text-xs text-gray-600 mt-1">{{ $content->category->name }}</p>
-                    <a href="{{ route('child.learn.show', $content) }}" class="mt-2 text-xs text-yellow-600 hover:text-yellow-800">
+                    <a href="{{ route('learn') }}" class="mt-2 text-xs text-yellow-600 hover:text-yellow-800">
                         Start learning →
                     </a>
                 </div>
