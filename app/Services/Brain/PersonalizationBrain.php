@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Services\Brain\DTO\BrainOutputDTO;
 use App\Services\Brain\DTO\UserProfileDTO;
 use App\Services\Discovery\AutomatedContentDiscovery;
+use App\Services\Gamification\GamificationService;
 use App\Services\TutorMatchingService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class PersonalizationBrain
@@ -22,9 +24,9 @@ class PersonalizationBrain
         protected TutorMatchingService $tutorMatcher,
     ) {
         // Try to resolve gamification if the class exists
-        if (class_exists(\App\Services\Gamification\GamificationService::class)) {
+        if (class_exists(GamificationService::class)) {
             try {
-                $this->gamification = app(\App\Services\Gamification\GamificationService::class);
+                $this->gamification = app(GamificationService::class);
             } catch (\Throwable $e) {
                 Log::info('GamificationService not available, continuing without it.');
             }
@@ -40,40 +42,40 @@ class PersonalizationBrain
         $startedAt = microtime(true);
 
         try {
-            $profile      = $this->buildProfile($user);
-            $nextContent  = $this->getNextContent($user);
+            $profile = $this->buildProfile($user);
+            $nextContent = $this->getNextContent($user);
             $tutorMatches = $this->getTutorMatches($user);
             $gamification = $this->getGamification($user);
-            $insights     = $this->getInsights($user);
+            $insights = $this->getInsights($user);
 
             return new BrainOutputDTO(
-                profile:      $profile->toArray(),
-                nextContent:  $nextContent,
+                profile: $profile->toArray(),
+                nextContent: $nextContent,
                 tutorMatches: $tutorMatches,
                 gamification: $gamification,
-                insights:     $insights,
+                insights: $insights,
                 metadata: [
-                    'generated_at'    => now()->toIso8601String(),
-                    'execution_ms'    => round((microtime(true) - $startedAt) * 1000, 2),
-                    'role'            => $user->getRoleNames()->first(),
-                    'brain_version'   => '1.0',
+                    'generated_at' => now()->toIso8601String(),
+                    'execution_ms' => round((microtime(true) - $startedAt) * 1000, 2),
+                    'role' => $user->getRoleNames()->first(),
+                    'brain_version' => '1.0',
                 ],
             );
         } catch (\Throwable $e) {
             Log::error('PersonalizationBrain failed', [
                 'user_id' => $user->id,
-                'error'   => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             // Graceful degradation – never crash the page
             return new BrainOutputDTO(
-                profile:      [],
-                nextContent:  [],
+                profile: [],
+                nextContent: [],
                 tutorMatches: [],
                 gamification: [],
-                insights:     [],
-                metadata:     ['error' => true, 'message' => $e->getMessage()],
+                insights: [],
+                metadata: ['error' => true, 'message' => $e->getMessage()],
             );
         }
     }
@@ -85,15 +87,15 @@ class PersonalizationBrain
     protected function buildProfile(User $user): UserProfileDTO
     {
         return new UserProfileDTO(
-            role:              $user->getRoleNames()->first() ?? 'guest',
-            age:               $user->age ?? null,
-            interests:         $this->getUserInterests($user),
-            learningStyle:     $user->learning_style ?? 'visual',
-            streak:            $user->streak ?? 0,
-            points:            $user->total_points ?? 0,
-            completedCount:    $this->countCompleted($user),
+            role: $user->getRoleNames()->first() ?? 'guest',
+            age: $user->age ?? null,
+            interests: $this->getUserInterests($user),
+            learningStyle: $user->learning_style ?? 'visual',
+            streak: $user->streak ?? 0,
+            points: $user->total_points ?? 0,
+            completedCount: $this->countCompleted($user),
             avgSessionMinutes: $this->calculateAvgSession($user),
-            peakLearningTime:  $this->calculatePeakLearningTime($user),
+            peakLearningTime: $this->calculatePeakLearningTime($user),
         );
     }
 
@@ -104,8 +106,12 @@ class PersonalizationBrain
                 return $user->interests()->pluck('category')->toArray();
             }
         } catch (\Throwable $e) {
-            // Ignore
+            Log::warning('Brain could not load user interests', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
+
         return [];
     }
 
@@ -116,8 +122,12 @@ class PersonalizationBrain
                 return $user->interactions()->where('completed', true)->count();
             }
         } catch (\Throwable $e) {
-            // Ignore
+            Log::warning('Brain could not count completed interactions', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
+
         return 0;
     }
 
@@ -126,11 +136,16 @@ class PersonalizationBrain
         try {
             if (method_exists($user, 'interactions')) {
                 $avg = $user->interactions()->avg('watch_duration') ?? 0;
+
                 return round($avg / 60, 2);
             }
         } catch (\Throwable $e) {
-            // Ignore
+            Log::warning('Brain could not calculate average session length', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
+
         return 0.0;
     }
 
@@ -141,7 +156,7 @@ class PersonalizationBrain
     protected function calculatePeakLearningTime(User $user): ?string
     {
         try {
-            if (!method_exists($user, 'interactions')) {
+            if (! method_exists($user, 'interactions')) {
                 return null;
             }
 
@@ -153,14 +168,19 @@ class PersonalizationBrain
                 ->value('hour');
 
             return match (true) {
-                $hour === null     => null,
-                $hour < 6          => 'night',
-                $hour < 12         => 'morning',
-                $hour < 17         => 'afternoon',
-                $hour < 22         => 'evening',
-                default            => 'night',
+                $hour === null => null,
+                $hour < 6 => 'night',
+                $hour < 12 => 'morning',
+                $hour < 17 => 'afternoon',
+                $hour < 22 => 'evening',
+                default => 'night',
             };
         } catch (\Throwable $e) {
+            Log::warning('Brain could not calculate peak learning time', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
             return null;
         }
     }
@@ -172,7 +192,7 @@ class PersonalizationBrain
     protected function getNextContent(User $user): array
     {
         // Only children and parents consume content
-        if (!$user->hasRole('child') && !$user->hasRole('parent')) {
+        if (! $user->hasRole('child') && ! $user->hasRole('parent')) {
             return [];
         }
 
@@ -188,8 +208,9 @@ class PersonalizationBrain
         } catch (\Throwable $e) {
             Log::warning('Content discovery failed in Brain', [
                 'user_id' => $user->id,
-                'error'   => $e->getMessage(),
+                'error' => $e->getMessage(),
             ]);
+
             return [];
         }
     }
@@ -200,38 +221,39 @@ class PersonalizationBrain
 
     protected function getTutorMatches(User $user): array
     {
-        if (!$user->hasRole('parent')) {
+        if (! $user->hasRole('parent')) {
             return [];
         }
 
         try {
-            if (!method_exists($user, 'children')) {
+            if (! method_exists($user, 'children')) {
                 return [];
             }
 
             return $user->children->map(fn ($child) => [
                 'child' => [
-                    'id'         => $child->id,
+                    'id' => $child->id,
                     'first_name' => $child->first_name,
-                    'age'        => $child->age ?? null,
+                    'age' => $child->age ?? null,
                 ],
                 'matches' => $this->tutorMatcher
                     ->findMatches($child, [], 3)
                     ->map(fn ($tutor) => [
-                        'id'            => $tutor->id,
-                        'name'          => $tutor->user->name ?? null,
-                        'headline'      => $tutor->headline ?? null,
-                        'hourly_rate'   => $tutor->hourly_rate ?? null,
-                        'rating'        => $tutor->rating ?? null,
-                        'match_score'   => round(($tutor->match_score ?? 0) * 100, 1),
+                        'id' => $tutor->id,
+                        'name' => $tutor->user->name ?? null,
+                        'headline' => $tutor->headline ?? null,
+                        'hourly_rate' => $tutor->hourly_rate ?? null,
+                        'rating' => $tutor->rating ?? null,
+                        'match_score' => round(($tutor->match_score ?? 0) * 100, 1),
                     ])
                     ->toArray(),
             ])->toArray();
         } catch (\Throwable $e) {
             Log::warning('Tutor matching failed in Brain', [
                 'user_id' => $user->id,
-                'error'   => $e->getMessage(),
+                'error' => $e->getMessage(),
             ]);
+
             return [];
         }
     }
@@ -242,18 +264,23 @@ class PersonalizationBrain
 
     protected function getGamification(User $user): array
     {
-        if (!$this->gamification) {
+        if (! $this->gamification) {
             return [];
         }
 
         try {
             return [
-                'level'       => $this->gamification->getLevel($user) ?? 1,
-                'points'      => $this->gamification->getPoints($user) ?? 0,
-                'next_badge'  => $this->gamification->getNextBadge($user) ?? null,
+                'level' => $this->gamification->getLevel($user) ?? 1,
+                'points' => $this->gamification->getPoints($user) ?? 0,
+                'next_badge' => $this->gamification->getNextBadge($user) ?? null,
                 'daily_quest' => $this->gamification->getDailyQuest($user) ?? null,
             ];
         } catch (\Throwable $e) {
+            Log::warning('Gamification lookup failed in Brain', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
             return [];
         }
     }
@@ -272,14 +299,16 @@ class PersonalizationBrain
 
         return [
             'primary_interest' => $interests[0] ?? null,
-            'total_interests'  => count($interests),
-            'trending_topic'   => $this->getTrendingTopic($user, $interests[0] ?? null),
+            'total_interests' => count($interests),
+            'trending_topic' => $this->getTrendingTopic($user, $interests[0] ?? null),
         ];
     }
 
     protected function getTrendingTopic(User $user, ?string $topic): ?array
     {
-        if (!$topic) return null;
+        if (! $topic) {
+            return null;
+        }
 
         try {
             // Delegate to existing discovery service
@@ -287,61 +316,68 @@ class PersonalizationBrain
                 ->searchByTopic($topic, null, 1, $user)
                 ->first();
         } catch (\Throwable $e) {
+            Log::warning('Trending topic lookup failed in Brain', [
+                'user_id' => $user->id,
+                'topic' => $topic,
+                'error' => $e->getMessage(),
+            ]);
+
             return null;
         }
     }
 
     /**
- * Determine whether the Brain should be used for this user.
- * Supports gradual rollout via config.
- */
-public function shouldUseBrain(User $user): bool
-{
-    // Global kill switch
-    if (!config('brain.enabled', false)) {
-        return false;
+     * Determine whether the Brain should be used for this user.
+     * Supports gradual rollout via config.
+     */
+    public function shouldUseBrain(User $user): bool
+    {
+        // Global kill switch
+        if (! config('brain.enabled', false)) {
+            return false;
+        }
+
+        $percentage = (int) config('brain.rollout_percentage', 0);
+        if ($percentage <= 0) {
+            return false;
+        }
+        if ($percentage >= 100) {
+            return true;
+        }
+
+        // Deterministic hash – same user always gets the same result
+        $bucket = crc32((string) $user->id) % 100;
+
+        return $bucket < $percentage;
     }
 
-    $percentage = (int) config('brain.rollout_percentage', 0);
-    if ($percentage <= 0) {
-        return false;
+    /**
+     * Cached version of think() – optional wrapper.
+     * Only used when cache_ttl_minutes > 0.
+     */
+    public function thinkCached(User $user): BrainOutputDTO
+    {
+        $ttl = (int) config('brain.cache_ttl_minutes', 0);
+
+        if ($ttl <= 0) {
+            return $this->think($user);
+        }
+
+        $cacheKey = "brain:user:{$user->id}";
+        $cached = Cache::remember(
+            $cacheKey,
+            now()->addMinutes($ttl),
+            fn () => $this->think($user)->toArray()
+        );
+
+        // Rehydrate DTO from cached array
+        return new BrainOutputDTO(
+            profile: $cached['profile'] ?? [],
+            nextContent: $cached['next_content'] ?? [],
+            tutorMatches: $cached['tutor_matches'] ?? [],
+            gamification: $cached['gamification'] ?? [],
+            insights: $cached['insights'] ?? [],
+            metadata: $cached['metadata'] ?? [],
+        );
     }
-    if ($percentage >= 100) {
-        return true;
-    }
-
-    // Deterministic hash – same user always gets the same result
-    $bucket = crc32((string) $user->id) % 100;
-    return $bucket < $percentage;
-}
-
-/**
- * Cached version of think() – optional wrapper.
- * Only used when cache_ttl_minutes > 0.
- */
-public function thinkCached(User $user): BrainOutputDTO
-{
-    $ttl = (int) config('brain.cache_ttl_minutes', 0);
-
-    if ($ttl <= 0) {
-        return $this->think($user);
-    }
-
-    $cacheKey = "brain:user:{$user->id}";
-    $cached = \Illuminate\Support\Facades\Cache::remember(
-        $cacheKey,
-        now()->addMinutes($ttl),
-        fn () => $this->think($user)->toArray()
-    );
-
-    // Rehydrate DTO from cached array
-    return new BrainOutputDTO(
-        profile:      $cached['profile'] ?? [],
-        nextContent:  $cached['next_content'] ?? [],
-        tutorMatches: $cached['tutor_matches'] ?? [],
-        gamification: $cached['gamification'] ?? [],
-        insights:     $cached['insights'] ?? [],
-        metadata:     $cached['metadata'] ?? [],
-    );
-}
 }
