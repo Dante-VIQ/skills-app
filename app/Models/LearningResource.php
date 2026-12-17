@@ -20,6 +20,10 @@ class LearningResource extends Model
             'tags' => 'array',
             'is_published' => 'boolean',
             'is_free' => 'boolean',
+            'view_count' => 'integer',
+            'likes_count' => 'integer',
+            'completion_count' => 'integer',
+            'avg_rating' => 'float',
         ];
     }
 
@@ -37,6 +41,16 @@ class LearningResource extends Model
     public function category()
     {
         return $this->belongsTo(ContentCategory::class, 'content_category_id');
+    }
+
+    /**
+     * Get the skills this resource contributes progress toward.
+     */
+    public function skills()
+    {
+        return $this->belongsToMany(Skill::class, 'learning_resource_skills')
+            ->withPivot('weight')
+            ->withTimestamps();
     }
 
     /**

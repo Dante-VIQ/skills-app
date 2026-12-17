@@ -87,6 +87,21 @@ class User extends Authenticatable
         return $this->hasMany(ImpactContribution::class, 'user_id');
     }
 
+    /**
+     * The user's tracked skill-progress records (Skill + UserSkill pivot:
+     * progress/level/modules_completed). Note: `$user->skills` (no parens)
+     * instead resolves to the plain JSON `skills` column cast in $casts
+     * above — Eloquent always prefers a cast attribute over a same-named
+     * relation for magic property access. Call this as a method,
+     * `$user->skills()`, to reach this relation instead.
+     */
+    public function skills()
+    {
+        return $this->belongsToMany(Skill::class, 'user_skills')
+            ->withPivot(['progress', 'modules_completed', 'total_modules', 'level', 'last_practiced_at', 'milestones'])
+            ->withTimestamps();
+    }
+
     // ====================== ATTRIBUTES ======================
 
     public function getFullNameAttribute(): string

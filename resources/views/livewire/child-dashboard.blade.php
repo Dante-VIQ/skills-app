@@ -148,20 +148,20 @@
         <div class="lg:col-span-2 skilldna-card bg-white p-6">
             <h3 class="text-xl font-bold text-gray-900 mb-4">My Skills Progress</h3>
             <div class="space-y-4">
-                @foreach(auth()->user()->skills->take(4) as $skill)
+                @foreach(auth()->user()->skills()->get()->take(4) as $skill)
                     <div>
                         <div class="flex justify-between mb-1">
                             <span class="text-sm font-medium text-gray-700">{{ $skill->name }}</span>
-                            <span class="text-sm font-semibold text-blue-600">Level {{ $skill->pivot->proficiency_level ?? 1 }}</span>
+                            <span class="text-sm font-semibold text-blue-600 capitalize">{{ $skill->pivot->level ?? 'beginner' }}</span>
                         </div>
                         <div class="w-full bg-gray-200 rounded-full h-2">
-                            <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full" 
-                                 style="width: {{ min(100, ($skill->pivot->proficiency_level ?? 1) * 20) }}%"></div>
+                            <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full"
+                                 style="width: {{ min(100, $skill->pivot->progress ?? 0) }}%"></div>
                         </div>
                     </div>
                 @endforeach
-                
-                @if(auth()->user()->skills->isEmpty())
+
+                @if(auth()->user()->skills()->get()->isEmpty())
                     <div class="text-center py-8">
                         <div class="w-16 h-16 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
                             <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -194,7 +194,7 @@
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-sm text-gray-600">Skills Unlocked</span>
-                        <span class="font-semibold">{{ auth()->user()->skills->count() }}</span>
+                        <span class="font-semibold">{{ auth()->user()->skills()->count() }}</span>
                     </div>
                 </div>
                 

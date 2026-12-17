@@ -197,7 +197,7 @@ class RecommendationService
             ]);
 
             // Fallback: return popular content
-            return $this->getFallbackRecommendations($limit);
+            return $this->getFallbackRecommendations($limit, $user);
         }
     }
 
@@ -276,18 +276,36 @@ class RecommendationService
     }
 
     /**
-     * Fallback recommendations when ML model fails
+     * Fallback recommendations when ML model fails.
+     *
+     * When a user is given, resources that help close one of their known
+     * skill gaps (a tracked Skill with less than 100% progress) are ranked
+     * ahead of plain popularity.
      */
-    protected function getFallbackRecommendations($limit)
+    protected function getFallbackRecommendations($limit, ?User $user = null)
     {
-        // Return popular content
-        $popular = LearningResource::where('is_published', true)
-            ->with('category')
+        $gapSkillIds = $user ? $this->getSkillGapIds($user) : collect();
+
+        // Pull a wider pool than requested so gap-matching resources have
+        // room to be promoted ahead of merely-popular ones.
+        $candidates = LearningResource::where('is_published', true)
+            ->with(['category', 'skills'])
             ->orderBy('points', 'desc')
-            ->limit($limit)
+            ->limit($limit * 3)
             ->get();
 
-        return $popular->map(function ($resource) {
+        $isGapMatch = function (LearningResource $resource) use ($gapSkillIds): bool {
+            return $gapSkillIds->isNotEmpty()
+                && $resource->skills->pluck('id')->intersect($gapSkillIds)->isNotEmpty();
+        };
+
+        [$gapMatches, $rest] = $candidates->partition($isGapMatch);
+
+        $ordered = $gapMatches->merge($rest)->take($limit);
+
+        return $ordered->map(function ($resource) use ($isGapMatch) {
+            $matchesGap = $isGapMatch($resource);
+
             return [
                 'id' => $resource->id,
                 'title' => $resource->title,
@@ -297,11 +315,33 @@ class RecommendationService
                 'content_type' => $resource->content_type,
                 'difficulty' => $resource->difficulty_level,
                 'estimated_minutes' => $resource->estimated_minutes,
-                'score' => 0.5,
-                'reason' => 'Popular with other learners',
-                'recommendation_type' => 'fallback_popular',
+                'score' => $matchesGap ? 0.65 : 0.5,
+                'reason' => $matchesGap ? $this->getReasonText('skill_gap') : 'Popular with other learners',
+                'recommendation_type' => $matchesGap ? 'fallback_skill_gap' : 'fallback_popular',
             ];
         })->toArray();
+    }
+
+    /**
+     * Get the IDs of skills the user is actively building but hasn't
+     * mastered yet, lowest progress first.
+     */
+    protected function getSkillGapIds(User $user)
+    {
+        try {
+            return $user->skills()
+                ->wherePivot('progress', '<', 100)
+                ->orderBy('user_skills.progress')
+                ->limit(5)
+                ->pluck('skills.id');
+        } catch (\Throwable $e) {
+            Log::warning('Could not determine skill gaps for recommendations', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return collect();
+        }
     }
 
     /**
