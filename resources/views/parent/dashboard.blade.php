@@ -15,6 +15,24 @@
                 </p>
             </div>
 
+            @if (Auth::user()->parent_code)
+                <div class="skilldna-card bg-indigo-50 border border-indigo-100 mb-8 flex items-center justify-between flex-wrap gap-4">
+                    <div>
+                        <p class="text-sm font-medium text-gray-700">Your family invite code</p>
+                        <p class="text-xs text-gray-500 mt-1">Share this with your child so they can create their own account at registration.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="parent-code" class="font-mono text-lg font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-md px-4 py-2">
+                            {{ Auth::user()->parent_code }}
+                        </span>
+                        <button type="button" onclick="navigator.clipboard.writeText('{{ Auth::user()->parent_code }}')"
+                            class="text-sm text-indigo-600 hover:text-indigo-800">
+                            <i class="fas fa-copy"></i> Copy
+                        </button>
+                    </div>
+                </div>
+            @endif
+
             <!-- Stats Overview -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 <div class="skilldna-card bg-gradient-to-br from-blue-50 to-blue-100">
