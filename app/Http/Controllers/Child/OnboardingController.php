@@ -131,26 +131,44 @@ class OnboardingController extends Controller
 
         $user = Auth::user();
 
-        // Clear existing interests
-        UserInterest::where('user_id', $user->id)->delete();
+        try {
+            // Clear existing interests
+            UserInterest::where('user_id', $user->id)->delete();
 
-        // Save new interests – only fill columns that exist in the table
-        $savedInterests = [];
-        foreach ($request->interests as $interest) {
-            [$category, $subcategory] = explode(':', $interest) + [null, null];
+            // Save new interests – only fill columns that exist in the table
+            $savedInterests = [];
+            foreach ($request->interests as $interest) {
+                [$category, $subcategory] = explode(':', $interest) + [null, null];
 
-            $savedInterests[] = UserInterest::create([
-                'user_id' => $user->id,
-                'category' => $category,
-                'subcategory' => $subcategory,
+                $savedInterests[] = UserInterest::create([
+                    'user_id' => $user->id,
+                    'category' => $category,
+                    'subcategory' => $subcategory,
+                ]);
+            }
+
+            // Convert to Collection before passing to discovery service
+            $interestsCollection = collect($savedInterests);
+            $this->discoveryService->discoverForUser($user, $interestsCollection, 50);
+
+            // Store progress in session, matching the other wizard steps
+            session(['onboarding_step' => 3]);
+
+            return response()->json([
+                'success' => true,
+                'next_url' => route('child.onboarding.step3'),
             ]);
+        } catch (\Exception $e) {
+            Log::error('Interests save failed: '.$e->getMessage());
+
+            return response()->json(
+                [
+                    'success' => false,
+                    'message' => 'Failed to save interests. Please try again.',
+                ],
+                500,
+            );
         }
-
-        // Convert to Collection before passing to discovery service
-        $interestsCollection = collect($savedInterests);
-        $this->discoveryService->discoverForUser($user, $interestsCollection, 50);
-
-        return redirect()->route('dashboard')->with('success', 'Thanks! We\'re finding the best content for you.');
     }
 
     /**
