@@ -11,6 +11,7 @@ class ContentModule extends Model
 
     protected $fillable = [
         'title',
+        'slug',
         'description',
         'content_category_id',
         'content_type',
@@ -71,10 +72,10 @@ class ContentModule extends Model
     {
         return $query->where(function ($q) use ($age) {
             $q->whereNull('min_age')
-              ->orWhere('min_age', '<=', $age);
+                ->orWhere('min_age', '<=', $age);
         })->where(function ($q) use ($age) {
             $q->whereNull('max_age')
-              ->orWhere('max_age', '>=', $age);
+                ->orWhere('max_age', '>=', $age);
         });
     }
 }

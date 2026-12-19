@@ -8,6 +8,7 @@ use App\Http\Controllers\ExternalResourceController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Master\ContentController;
+use App\Http\Controllers\Master\InvitationController;
 use App\Http\Controllers\Master\UserController;
 use App\Http\Controllers\MasterDashboardController;
 use App\Http\Controllers\OnboardingController;
@@ -321,6 +322,13 @@ Route::middleware(['auth', 'verified', 'role:master'])
         Route::get('content/modules/{module}/edit', [ContentController::class, 'editModule'])->name('content.modules.edit');
         Route::put('content/modules/{module}', [ContentController::class, 'updateModule'])->name('content.modules.update');
         Route::delete('content/modules/{module}', [ContentController::class, 'deleteModule'])->name('content.modules.delete');
+
+        // Tutor invitations
+        Route::get('invitations', [InvitationController::class, 'index'])->name('invitations.index');
+        Route::get('invitations/create', [InvitationController::class, 'create'])->name('invitations.create');
+        Route::post('invitations', [InvitationController::class, 'store'])->name('invitations.store');
+        Route::post('invitations/{invitation}/resend', [InvitationController::class, 'resend'])->name('invitations.resend');
+        Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->name('invitations.destroy');
 
         // Analytics
         Route::get('analytics', [MasterDashboardController::class, 'analytics'])->name('analytics');
