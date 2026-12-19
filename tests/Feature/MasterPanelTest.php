@@ -3,6 +3,7 @@
 use App\Mail\TutorInvitationEmail;
 use App\Models\ContentCategory;
 use App\Models\ContentModule;
+use App\Models\SocialImpactProject;
 use App\Models\TutorInvitation;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +21,39 @@ test('the master dashboard renders', function () {
         ->get(route('master.dashboard'))
         ->assertOk()
         ->assertSee('Platform Overview');
+});
+
+test('the dashboard counts active social impact projects correctly', function () {
+    // social_impact_projects has no "status" column - it only has is_active.
+    // On MySQL (production), filtering by the non-existent "status" column
+    // throws SQLSTATE[42S22]; SQLite silently returns zero rows instead,
+    // which is why this needs an assertion on real data rather than just
+    // "the page renders" to actually catch a regression here.
+    //
+    // $fillable on SocialImpactProject doesn't match the real schema either
+    // (a separate, pre-existing issue), so forceCreate is used here.
+    SocialImpactProject::forceCreate([
+        'name' => 'Nairobi Community Library',
+        'type' => 'library',
+        'description' => 'A community library.',
+        'location' => 'Nairobi',
+        'target_amount' => 5000,
+        'is_active' => true,
+    ]);
+
+    SocialImpactProject::forceCreate([
+        'name' => 'Closed Project',
+        'type' => 'school',
+        'description' => 'No longer active.',
+        'location' => 'Mombasa',
+        'target_amount' => 5000,
+        'is_active' => false,
+    ]);
+
+    $this->actingAs(masterUser())
+        ->get(route('master.dashboard'))
+        ->assertOk()
+        ->assertViewHas('stats', fn ($stats) => $stats['active_projects'] === 1);
 });
 
 test('master can view and create users', function () {
